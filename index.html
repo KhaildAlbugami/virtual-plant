@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Virtual Plant</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <header class="topbar">
+    <button class="icon-btn menu" id="btnMenu" aria-label="Devices">☰</button>
+    <div class="brand">
+      <span class="mark"></span>
+      <div>
+        <h1>Virtual plant</h1>
+        <p>Prototype · placeholder 3D devices · dummy data</p>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="chip on" id="tgLabels" aria-pressed="true"><i></i>Labels</button>
+      <button class="chip on" id="tgNetwork" aria-pressed="true"><i></i>Power network</button>
+      <button class="chip" id="tgTour" aria-pressed="false"><i></i>Auto tour</button>
+      <button class="btn secondary" id="btnHome">Overview</button>
+    </div>
+  </header>
+
+  <aside class="sidebar">
+    <input id="search" type="search" placeholder="Search devices   ( / )" autocomplete="off">
+    <div class="count" id="count"></div>
+    <div id="list"></div>
+    <div class="legend">
+      <span><i data-status="ready"></i>AI model ready</span>
+      <span><i data-status="dev"></i>In progress</span>
+      <span><i data-status="planned"></i>Placeholder</span>
+      <span><i class="alarm"></i>Alarm</span>
+    </div>
+  </aside>
+
+  <section class="panel" id="panel" hidden></section>
+
+  <div class="hint">Drag to turn · Right-drag to pan · Scroll to zoom · Click a device · Esc = back</div>
+  <div id="loading">Building the plant…</div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
