@@ -5,19 +5,25 @@ import { boxGeo, merged } from './parts.js';
 
 export const SITE = { width: 340, depth: 240 };
 
+// Ground colours for each theme (the machines keep their own colours).
+const GROUND = {
+  dark:  { ground: 0x111316, site: 0x181b1f, grid: 0x24282e, road: 0x0f1113, mark: 0x4a4f56, pad: 0x1f2328, gridOpacity: 0.45 },
+  light: { ground: 0xd9dee4, site: 0xe6eaee, grid: 0xc9d0d8, road: 0xc4cbd3, mark: 0xffffff, pad: 0xf3f5f7, gridOpacity: 0.7 },
+};
+
 export function buildSite(scene, zones) {
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(SITE.width * 2.2, SITE.depth * 2.6), new THREE.MeshStandardMaterial({ color: 0x111316, roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(SITE.width * 2.2, SITE.depth * 2.6), new THREE.MeshStandardMaterial({ roughness: 1 }));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const site = new THREE.Mesh(new THREE.PlaneGeometry(SITE.width, SITE.depth), new THREE.MeshStandardMaterial({ color: 0x181b1f, roughness: 1 }));
+  const site = new THREE.Mesh(new THREE.PlaneGeometry(SITE.width, SITE.depth), new THREE.MeshStandardMaterial({ roughness: 1 }));
   site.rotation.x = -Math.PI / 2;
   site.position.y = 0.01;
   site.receiveShadow = true;
   scene.add(site);
 
-  const grid = new THREE.GridHelper(SITE.width, SITE.width / 5, 0x24282e, 0x24282e);
+  const grid = new THREE.GridHelper(SITE.width, SITE.width / 5, 0xffffff, 0xffffff);
   grid.scale.z = SITE.depth / SITE.width;
   grid.position.y = 0.02;
   grid.material.transparent = true;
@@ -25,8 +31,9 @@ export function buildSite(scene, zones) {
   scene.add(grid);
 
   // roads: east-west spine and three north-south links
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0x0f1113, roughness: 0.9 });
-  const markMat = new THREE.MeshStandardMaterial({ color: 0x4a4f56, roughness: 0.8 });
+  const roadMat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
+  const markMat = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+  const padMat = new THREE.MeshStandardMaterial({ roughness: 0.95 });
   const roads = [[0, -2.5, SITE.width - 10, 9], [-27.5, -50, 8, 95], [37.5, -50, 8, 95], [5, 45, 8, 95]];
   const marks = [];
   for (const [x, z, w, d] of roads) {
@@ -42,7 +49,7 @@ export function buildSite(scene, zones) {
   // zone pads + outlines + labels
   for (const [id, z] of Object.entries(zones)) {
     const [cx, cz] = z.center, [w, d] = z.size;
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), new THREE.MeshStandardMaterial({ color: 0x1f2328, roughness: 0.95 }));
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), padMat);
     pad.position.set(cx, 0.05, cz);
     pad.receiveShadow = true;
     scene.add(pad);
@@ -58,6 +65,19 @@ export function buildSite(scene, zones) {
     lab.position.set(cx, 0.3, cz + d / 2 + 0.5);
     scene.add(lab);
   }
+
+  function setTheme(name) {
+    const c = GROUND[name] || GROUND.dark;
+    ground.material.color.setHex(c.ground);
+    site.material.color.setHex(c.site);
+    grid.material.color.setHex(c.grid);
+    grid.material.opacity = c.gridOpacity;
+    roadMat.color.setHex(c.road);
+    markMat.color.setHex(c.mark);
+    padMat.color.setHex(c.pad);
+  }
+  setTheme('dark');
+  return { setTheme };
 }
 
 /** Lines between devices with moving pulses. Returns { group, animate }. */

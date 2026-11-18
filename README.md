@@ -11,7 +11,11 @@ python -m http.server 8767 --bind 127.0.0.1 --directory virtual_plant
 
 Then open http://127.0.0.1:8767. It needs internet for now (three.js and the font come from a CDN).
 
-Controls: drag to turn, right-drag to pan, scroll to zoom, click a device. `Esc` = back, `/` = search, `H` = overview, `T` = auto tour.
+Controls: drag to turn, right-drag to pan, scroll to zoom, click a machine. `1` = plant, `2` = dashboard, `Esc` = back, `/` = search, `H` = overview, `T` = auto tour.
+
+Screen: 3D plant in the middle, site numbers and machine list on the left, the selected machine (or site highlights) on the right,
+a layer bar at the bottom (Overview, AI models, Energy, Alarms) and a Plant / Dashboard switch at the top. Settings (gear icon): dark / light theme, labels,
+network lines, side panels, auto tour. The plan is in `PLAN.md`.
 
 ## Files
 
@@ -23,7 +27,9 @@ Controls: drag to turn, right-drag to pan, scroll to zoom, click a device. `Esc`
 | `js/parts.js` | Shared materials and shape helpers. |
 | `js/site.js` | Ground, roads, zone pads, power network lines. |
 | `js/dummy.js` | Fake live readings (replace with real data later). |
-| `js/main.js` | Scene, camera, clicking, side panel. |
+| `js/data.js` | **Shared data layer**: every machine, its AI status, alarm and readings, site totals. Both views read from here. |
+| `js/scene3d.js` | The 3D plant: machines, labels, camera, clicking, layers, light/dark ground. |
+| `js/main.js` | The screen: top bar, Plant / Dashboard switch, side panels, layer bar, settings. |
 
 ## Add another device of an existing kind (1 line)
 

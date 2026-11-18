@@ -1,500 +1,426 @@
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TYPES, CATEGORIES, MODEL_STATUS } from './catalog.js';
-import { ZONES, DEVICES, LINKS } from './layout.js';
-import { BUILDERS } from './builders.js';
-import { DummyFeed, format } from './dummy.js';
-import { buildSite, buildNetwork } from './site.js';
+// The platform shell: top bar, side panels, layer bar, dashboard view and settings.
+// Both views (3D plant and dashboard) read the same data from data.js and share one selection.
 
-const ACCENT = new THREE.Color(0x4c8dff);
-const $ = (s) => document.querySelector(s);
+import {
+  devices, byId, ZONES, CATEGORIES, MODEL_STATUS,
+  isAI, hasAlarm, isEnergy, latest, siteKpis, energyMix, kpiHistory, warmAll, tick,
+} from './data.js';
+import { createPlant3D } from './scene3d.js';
+import { format } from './dummy.js';
 
-// ------------------------------------------------------------------ renderer, scene, camera
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-renderer.setSize(innerWidth, innerHeight);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-// The site does not move, so shadows are drawn once (and again when a 3D file loads), not every frame.
-renderer.shadowMap.autoUpdate = false;
-renderer.shadowMap.needsUpdate = true;
-$('#stage').appendChild(renderer.domElement);
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const labels = new CSS2DRenderer();
-labels.setSize(innerWidth, innerHeight);
-labels.domElement.className = 'labels';
-$('#stage').appendChild(labels.domElement);
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0d0f12);
-scene.fog = new THREE.Fog(0x0d0f12, 280, 620);
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.55;
-
-scene.add(new THREE.HemisphereLight(0xdfe6f0, 0x202226, 0.7));
-const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
-sun.position.set(90, 160, 70);
-sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -190, right: 190, top: 140, bottom: -140, near: 10, far: 450 });
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.4;
-scene.add(sun);
-
-const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.5, 1500);
-const HOME = { pos: new THREE.Vector3(30, 150, 205), target: new THREE.Vector3(0, 0, -5) };
-camera.position.copy(HOME.pos);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.copy(HOME.target);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.maxPolarAngle = 1.42;
-controls.minDistance = 6;
-controls.maxDistance = 420;
-
-buildSite(scene, ZONES);
-
-// ------------------------------------------------------------------ devices
-const devices = new Map();
-const pickables = [];
-const animators = [];
-const gltf = new GLTFLoader();
-
-function autoPlace(list) {
-  const used = {};
-  return list.map((d) => {
-    if (d.pos) return d;
-    const z = ZONES[d.zone];
-    if (!z) return { ...d, pos: [0, 0] };
-    const k = (used[d.zone] = (used[d.zone] || 0) + 1) - 1;
-    const perRow = Math.max(1, Math.floor((z.size[0] - 10) / 12));
-    return { ...d, pos: [z.center[0] - z.size[0] / 2 + 8 + (k % perRow) * 12, z.center[1] + z.size[1] / 2 - 8 - Math.floor(k / perRow) * 12] };
-  });
+// ---------------------------------------------------------------- state (one copy, shared by both views)
+const state = { view: 'plant', layer: 'overview', selected: null, hovered: null };
+const settings = { theme: 'dark', labels: true, network: true, panels: true, tour: false };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('vp.settings') || '{}')); } catch (e) {}
+try { const t = localStorage.getItem('vp.theme'); if (t) settings.theme = t; } catch (e) {}
+settings.tour = false;
+function saveSettings() {
+  try { localStorage.setItem('vp.settings', JSON.stringify({ ...settings, tour: false })); localStorage.setItem('vp.theme', settings.theme); } catch (e) {}
 }
 
-// Merge the parts of a device that never move into one mesh per material: far fewer draw calls.
-// Moving parts are found by running the device's animation twice and seeing which meshes change.
-function mergeStatic(group, obj) {
-  const anims = [];
-  obj.traverse((o) => { if (o.userData.animate) anims.push(o.userData.animate); });
-  const meshes = [];
-  obj.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) meshes.push(o); });
-  const snap = () => { group.updateMatrixWorld(true); return meshes.map((m) => [m.matrixWorld.clone(), m.visible, m.material.emissiveIntensity, m.material.opacity]); };
-  const base = snap();
-  const moving = new Set();
-  for (const t of [0.37, 2.11]) {
-    anims.forEach((a) => a(t, 0.016));
-    snap().forEach((v, i) => {
-      const b = base[i];
-      if (!v[0].equals(b[0]) || v[1] !== b[1] || v[2] !== b[2] || v[3] !== b[3]) moving.add(meshes[i]);
-    });
-  }
-  anims.forEach((a) => a(0, 0.016));
-  group.updateMatrixWorld(true);
-  const inv = obj.matrixWorld.clone().invert();
-  const buckets = new Map();
-  for (const m of meshes) {
-    if (moving.has(m) || !m.visible) continue;
-    let anc = m.parent, skip = false;
-    while (anc && anc !== obj) { if (moving.has(anc)) skip = true; anc = anc.parent; }
-    if (skip) continue;
-    const g = m.geometry;
-    const key = [m.material.uuid, !!m.userData.noPick, !!m.userData.noShadow, !!g.index, Object.keys(g.attributes).sort().join()].join('|');
-    (buckets.get(key) || buckets.set(key, []).get(key)).push(m);
-  }
-  for (const list of buckets.values()) {
-    if (list.length < 2) continue;
-    const geos = list.map((m) => m.geometry.clone().applyMatrix4(inv.clone().multiply(m.matrixWorld)));
-    const merged = mergeGeometries(geos, false);
-    geos.forEach((g) => g.dispose());
-    if (!merged) continue;
-    const mm = new THREE.Mesh(merged, list[0].material);
-    mm.userData = { noPick: list[0].userData.noPick, noShadow: list[0].userData.noShadow };
-    obj.add(mm);
-    list.forEach((m) => m.parent.remove(m));
-  }
-}
+warmAll();
 
-function prepareMeshes(dev, obj) {
-  const clones = new Map();
-  obj.traverse((o) => {
-    if (o.userData.animate) animators.push(o.userData.animate);
-    if (!o.isMesh) return;
-    o.castShadow = !o.userData.noShadow;
-    o.receiveShadow = true;
-    if (!clones.has(o.material)) {
-      const c = o.material.clone();
-      c.userData.e0 = c.emissive ? c.emissive.clone() : null;
-      c.userData.ei0 = c.emissiveIntensity;
-      c.userData.glow = !c.emissive || c.emissive.getHex() !== 0 || c.userData.skipHL;
-      clones.set(o.material, c);
-      dev.materials.push(c);
-    }
-    o.material = clones.get(o.material);
-    if (!o.userData.noPick) { o.userData.deviceId = dev.id; pickables.push(o); dev.pickables.push(o); }
-  });
-}
+// ---------------------------------------------------------------- 3D plant
+const plant = createPlant3D({
+  stage: $('#stage'),
+  onSelect: (id) => { stopTour(); select(id); },
+  onHover: (id) => hover(id),
+});
+plant.onUserMove = () => stopTour();
 
-const seen = new Set();
-for (const def of autoPlace(DEVICES)) {
-  if (seen.has(def.id)) { console.warn(`[plant] duplicate id ${def.id}`); continue; }
-  seen.add(def.id);
-  const type = TYPES[def.type];
-  if (!type) { console.warn(`[plant] ${def.id}: unknown type "${def.type}"`); continue; }
-  if (!ZONES[def.zone]) console.warn(`[plant] ${def.id}: unknown zone "${def.zone}"`);
-  const params = { ...(type.params || {}), ...(def.params || {}) };
-  const build = BUILDERS[type.builder] || BUILDERS.placeholder;
-  const obj = build(params);
-  obj.scale.setScalar(params.scale || 1);
+// layers: which machines stand out (3D) / which machines are listed (dashboard)
+const LAYER_FILTER = { overview: () => true, ai: isAI, energy: isEnergy, alarms: hasAlarm };
+const LAYER_TEXT = {
+  overview: 'All machines',
+  ai: 'Machines with an AI model in colour; placeholders see-through',
+  energy: 'Power generation, grid and storage, with the power network',
+  alarms: 'Machines with an active alarm',
+};
 
-  const group = new THREE.Group();
-  group.add(obj);
-  group.position.set(def.pos[0], 0, def.pos[1]);
-  group.rotation.y = THREE.MathUtils.degToRad(def.rot || 0);
-  scene.add(group);
-  mergeStatic(group, obj);
-
-  const dev = {
-    id: def.id, def, type, group, materials: [], pickables: [],
-    name: def.name || `${type.name} ${def.id.toUpperCase()}`,
-    feed: new DummyFeed(def.id, type.metrics, def.alarm),
-  };
-  prepareMeshes(dev, obj);
-
-  if (type.gltf) {
-    gltf.load(type.gltf, (res) => {
-      group.remove(obj);
-      res.scene.scale.setScalar(params.scale || 1);
-      group.add(res.scene);
-      prepareMeshes(dev, res.scene);
-      renderer.shadowMap.needsUpdate = true;
-      dev.box = new THREE.Box3().setFromObject(group);
-    }, undefined, () => console.warn(`[plant] ${def.id}: could not load ${type.gltf}`));
-  }
-
-  group.updateMatrixWorld(true);
-  dev.box = new THREE.Box3().setFromObject(group);
-  const c = dev.box.getCenter(new THREE.Vector3());
-
-  const el = document.createElement('button');
-  el.className = 'dlabel';
-  el.dataset.status = type.model;
-  if (def.alarm) el.dataset.alarm = '1';
-  el.innerHTML = `<i></i>${dev.name}`;
-  el.addEventListener('click', (e) => { e.stopPropagation(); select(dev.id); });
-  el.addEventListener('pointerenter', () => setHover(dev.id));
-  el.addEventListener('pointerleave', () => setHover(null));
-  dev.label = new CSS2DObject(el);
-  dev.label.position.set(c.x, dev.box.max.y + 2, c.z);
-  scene.add(dev.label);
-
-  devices.set(def.id, dev);
-}
-
-// network
-const anchors = new Map([...devices].map(([id, d]) => [id, d.box.getCenter(new THREE.Vector3())]));
-const network = buildNetwork(LINKS, anchors);
-scene.add(network.group);
-animators.push(network.animate);
-
-// selection ring
-const selRing = new THREE.Mesh(new THREE.RingGeometry(1, 1.15, 64), new THREE.MeshBasicMaterial({ color: 0x4c8dff, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
-selRing.rotation.x = -Math.PI / 2;
-selRing.visible = false;
-scene.add(selRing);
-
-// ------------------------------------------------------------------ highlight
-let hovered = null, selected = null;
-function paint(dev) {
-  if (!dev) return;
-  const level = dev.id === selected ? 2 : dev.id === hovered ? 1 : 0;
-  for (const m of dev.materials) {
-    if (m.userData.glow) continue;
-    if (level) { m.emissive.copy(ACCENT); m.emissiveIntensity = level === 2 ? 0.08 : 0.12; }
-    else { m.emissive.copy(m.userData.e0); m.emissiveIntensity = m.userData.ei0; }
-  }
-  dev.label.element.classList.toggle('hover', level === 1);
-  dev.label.element.classList.toggle('active', level === 2);
-}
-function setHover(id) {
-  if (id === hovered) return;
-  const prev = hovered;
-  hovered = id;
-  paint(devices.get(prev));
-  paint(devices.get(id));
-  renderer.domElement.style.cursor = id ? 'pointer' : '';
-  document.querySelectorAll('.dev-item').forEach((n) => n.classList.toggle('hover', n.dataset.id === id));
-}
-
-// ------------------------------------------------------------------ camera flights
-let flight = null;
-function flyTo(pos, target, dur = 1.2) {
-  flight = { p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: target, start: performance.now(), dur: dur * 1000 };
-}
-function flyToBox(box) {
-  const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
-  const r = Math.max(s.x, s.y * 1.3, s.z), dist = r * 1.35 + 12;
-  const dir = new THREE.Vector3().subVectors(camera.position, controls.target).setY(0);
-  if (dir.lengthSq() < 1) dir.set(0, 0, 1);
-  dir.normalize();
-  const el = 0.55;
-  const target = new THREE.Vector3(c.x, Math.min(c.y, 6), c.z);
-  flyTo(target.clone().addScaledVector(dir, dist * Math.cos(el)).add(new THREE.Vector3(0, dist * Math.sin(el), 0)), target);
-}
-const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
-
-// ------------------------------------------------------------------ panel
-const panel = $('#panel');
-let panelRows = [];
+// ---------------------------------------------------------------- selection and hover
 function select(id, { fly = true } = {}) {
-  const prev = selected;
-  selected = id;
-  paint(devices.get(prev));
-  const dev = devices.get(id);
-  document.querySelectorAll('.dev-item').forEach((n) => n.classList.toggle('active', n.dataset.id === id));
-  if (!dev) { panel.hidden = true; selRing.visible = false; return; }
-  paint(dev);
-  if (fly) flyToBox(dev.box);
-  const s = dev.box.getSize(new THREE.Vector3()), c = dev.box.getCenter(new THREE.Vector3());
-  selRing.scale.setScalar(Math.max(s.x, s.z) * 0.62 + 1.5);
-  selRing.position.set(c.x, 0.2, c.z);
-  selRing.visible = true;
-  renderPanel(dev);
-  document.querySelector(`.dev-item[data-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+  state.selected = byId.has(id) ? id : null;
+  plant.select(state.selected, { fly: fly && state.view === 'plant' });
+  $$('.dev-item, .mcard').forEach((n) => n.classList.toggle('active', n.dataset.id === state.selected));
+  renderRight();
+  layout();
+  if (state.selected) $(`.dev-item[data-id="${state.selected}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+function hover(id) {
+  state.hovered = id;
+  plant.hover(id);
+  $$('.dev-item').forEach((n) => n.classList.toggle('hover', n.dataset.id === id));
+}
+function goHome() { stopTour(); select(null); if (state.view === 'plant') plant.home(); }
+
+// ---------------------------------------------------------------- view switch
+function setView(v) {
+  state.view = v === 'dashboard' ? 'dashboard' : 'plant';
+  document.body.dataset.view = state.view;
+  $$('.view-switch button').forEach((b) => b.setAttribute('aria-selected', b.dataset.view === state.view));
+  const dash = state.view === 'dashboard';
+  $('#dash').hidden = !dash;
+  plant.setPaused(dash);
+  if (dash) { stopTour(); renderDash(); }
+  else if (state.selected) plant.select(state.selected, { fly: true });
+  renderRight();
+  layout();
+}
+$$('.view-switch button').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
+
+function setLayer(name) {
+  state.layer = LAYER_FILTER[name] ? name : 'overview';
+  $$('#layers button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.layer === state.layer));
+  plant.setLayer(state.layer);
+  updateLabelValues();
+  buildList($('#search').value);
+  if (state.view === 'dashboard') renderDash();
+}
+$$('#layers button').forEach((b) => (b.onclick = () => setLayer(b.dataset.layer)));
+
+// Keep the 3D plant centred between the panels.
+function layout() {
+  const wide = innerWidth > 860;
+  const panels = settings.panels && wide;
+  document.body.classList.toggle('no-panels', !settings.panels);
+  const rightOpen = state.view === 'plant' ? panels : !!state.selected;
+  document.body.classList.toggle('right-open', rightOpen);
+  plant.setInsets(panels ? 332 : 0, panels ? 392 : 0);
+}
+addEventListener('resize', layout);
+
+// ---------------------------------------------------------------- small helpers
+const STATUS_LABEL = { ready: 'AI model', dev: 'Model in progress', planned: 'Placeholder' };
+const unit = (u) => (u ? ` <small>${esc(u)}</small>` : '');
+function valueOf(d, i) {
+  const m = d.type.metrics[i];
+  return m ? format(latest(d, i), m[4]) : '–';
+}
+function tagHTML(d) {
+  return `<span class="tag ${d.model}">${STATUS_LABEL[d.model]}</span>${d.alarm ? '<span class="tag alarm">Alarm</span>' : ''}`;
 }
 
-function renderPanel(dev) {
-  const st = MODEL_STATUS[dev.type.model] || MODEL_STATUS.planned;
-  const zone = ZONES[dev.def.zone];
-  dev.feed.warm(clock.elapsedTime);
-  const metrics = dev.type.metrics || [];
-  panel.innerHTML = `
-    <div class="p-head">
-      <div>
-        <div class="p-type">${dev.type.name}</div>
-        <h2>${dev.name}</h2>
-        <div class="p-meta">${dev.id.toUpperCase()} · ${zone ? zone.name : dev.def.zone} · ${CATEGORIES[dev.type.category] || ''}</div>
-      </div>
-      <button class="icon-btn" id="pClose" aria-label="Close">✕</button>
-    </div>
-    <div class="badges">
-      <span class="badge" data-status="${dev.type.model}"><i></i>${st.label}</span>
-      ${dev.def.alarm ? `<span class="badge warn"><i></i>${dev.def.alarm.text}</span>` : '<span class="badge ok"><i></i>Normal</span>'}
-    </div>
-    <p class="p-desc">${dev.type.description || ''}</p>
-    <div class="p-sec"><span>Live readings</span><span class="dummy">Dummy data</span></div>
-    <div class="metrics">${metrics.map((m, i) => `
-      <div class="metric ${dev.def.alarm && dev.def.alarm.metric === i ? 'alarm' : ''}">
-        <div class="m-label">${m[0]}</div>
-        <div class="m-value"><b data-i="${i}">–</b> <small>${m[1]}</small></div>
-        <canvas width="200" height="44" data-i="${i}"></canvas>
-      </div>`).join('')}
-    </div>
-    <div class="p-sec"><span>AI model</span></div>
-    <div class="model-box">
-      <p>${st.text}</p>
-      <button class="btn primary" disabled>Open model</button>
-    </div>
-    <button class="btn secondary wide" id="pBack">Back to plant overview</button>`;
-  panel.hidden = false;
-  $('#pClose').onclick = () => select(null);
-  $('#pBack').onclick = goHome;
-  panelRows = metrics.map((m, i) => ({ m, val: panel.querySelector(`b[data-i="${i}"]`), cv: panel.querySelector(`canvas[data-i="${i}"]`) }));
-  updatePanel(true);
-}
-
-function updatePanel(skipSample) {
-  const dev = devices.get(selected);
-  if (!dev || panel.hidden) return;
-  const t = clock.elapsedTime;
-  if (!skipSample) dev.feed.sample(t);
-  const live = dev.type.builder === 'controlRoom' ? devices.size : null;
-  panelRows.forEach(({ m, val, cv }, i) => {
-    const h = dev.feed.history[i];
-    let v = h[h.length - 1];
-    if (live !== null && i === 0) v = live;
-    val.textContent = format(m[3] === 0 ? m[2] : v, m[4]);
-    drawSpark(cv, h, dev.def.alarm && dev.def.alarm.metric === i);
-  });
-}
-
-function drawSpark(cv, h, alarm) {
+function spark(cv, series, colors) {
+  if (!cv) return;
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
   ctx.clearRect(0, 0, W, H);
-  if (h.length < 2) return;
-  let lo = Math.min(...h), hi = Math.max(...h);
+  const all = series.flat();
+  if (all.length < 2) return;
+  let lo = Math.min(...all), hi = Math.max(...all);
   if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
-  const col = alarm ? '#F2B84B' : '#4C8DFF';
-  ctx.beginPath();
-  h.forEach((v, i) => { const x = (i / (h.length - 1)) * W, y = H - 4 - ((v - lo) / (hi - lo)) * (H - 8); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.stroke();
-  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
-  grad.addColorStop(0, alarm ? 'rgba(242,184,75,.25)' : 'rgba(23,173,116,.25)');
-  grad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = grad; ctx.fill();
+  const pad = (hi - lo) * 0.1; lo -= pad; hi += pad;
+  series.forEach((h, k) => {
+    if (h.length < 2) return;
+    ctx.beginPath();
+    h.forEach((v, i) => { const x = (i / (h.length - 1)) * W, y = H - ((v - lo) / (hi - lo)) * H; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.strokeStyle = colors[k]; ctx.lineWidth = Math.max(2, W / 200); ctx.lineJoin = 'round'; ctx.stroke();
+    if (k === 0) {
+      ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, colors[k] + '40'); g.addColorStop(1, colors[k] + '00');
+      ctx.fillStyle = g; ctx.fill();
+    }
+  });
+}
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+// ---------------------------------------------------------------- left panel
+function renderKpis() {
+  const k = siteKpis();
+  $('#kpis').innerHTML = `
+    <div class="kpi"><span>Power generated</span><b>${format(k.gen, 1)}<small> MW</small></b></div>
+    <div class="kpi"><span>Site load</span><b>${format(k.load, 1)}<small> MW</small></b></div>
+    <div class="kpi"><span>With AI model</span><b class="ok">${k.aiMachines}<small> of ${k.machines}</small></b></div>
+    <div class="kpi"><span>Active alarms</span><b class="${k.alarms ? 'warn' : ''}">${k.alarms}</b></div>`;
+  spark($('#siteChart'), [kpiHistory.gen, kpiHistory.load], [css('--gen'), css('--load')]);
 }
 
-function goHome() {
-  select(null);
-  flyTo(HOME.pos.clone(), HOME.target.clone());
-}
-
-// ------------------------------------------------------------------ sidebar list
 function buildList(filter = '') {
   const q = filter.trim().toLowerCase();
   const list = $('#list');
   list.innerHTML = '';
   let shown = 0;
   for (const [zid, z] of Object.entries(ZONES)) {
-    const items = [...devices.values()].filter((d) => d.def.zone === zid && (!q || `${d.name} ${d.id} ${d.type.name}`.toLowerCase().includes(q)));
+    const items = devices.filter((d) => d.zone === zid && (!q || `${d.name} ${d.id} ${d.type.name}`.toLowerCase().includes(q)));
     if (!items.length) continue;
     shown += items.length;
     const sec = document.createElement('div');
     sec.className = 'zone';
-    sec.innerHTML = `<button class="zone-head" style="--zc:${z.color}"><i></i>${z.name}<span>${items.length}</span></button>`;
-    sec.querySelector('.zone-head').onclick = () => flyToZone(zid);
+    sec.innerHTML = `<button class="zone-head" style="--zc:${z.color}"><i></i>${esc(z.name)}<span>${items.length}</span></button>`;
+    sec.querySelector('.zone-head').onclick = () => { stopTour(); select(null); if (state.view === 'plant') plant.flyToZone(zid); };
     for (const d of items) {
       const b = document.createElement('button');
       b.className = 'dev-item';
       b.dataset.id = d.id;
-      b.dataset.status = d.type.model;
-      if (d.def.alarm) b.dataset.alarm = '1';
-      b.innerHTML = `<i></i><span class="n">${d.name}</span><span class="t">${d.type.name}</span>`;
-      b.onclick = () => { stopTour(); select(d.id); closeSidebarMobile(); };
-      b.onmouseenter = () => setHover(d.id);
-      b.onmouseleave = () => setHover(null);
-      if (d.id === selected) b.classList.add('active');
+      b.dataset.status = d.model;
+      if (d.alarm) b.dataset.alarm = '1';
+      if (!LAYER_FILTER[state.layer](d)) b.classList.add('faded');
+      b.innerHTML = `<i></i><span class="n">${esc(d.name)}</span>${isAI(d) ? '<em>AI</em>' : ''}<span class="t">${esc(d.type.name)}</span>`;
+      b.onclick = () => { stopTour(); select(d.id); document.body.classList.remove('side-open'); };
+      b.onmouseenter = () => hover(d.id);
+      b.onmouseleave = () => hover(null);
+      if (d.id === state.selected) b.classList.add('active');
       sec.appendChild(b);
     }
     list.appendChild(sec);
   }
-  if (!shown) list.innerHTML = '<p class="empty">No devices match.</p>';
+  if (!shown) list.innerHTML = '<p class="empty">No machines match.</p>';
 }
-
-function flyToZone(zid) {
-  stopTour();
-  select(null);
-  const z = ZONES[zid];
-  const box = new THREE.Box3(new THREE.Vector3(z.center[0] - z.size[0] / 2, 0, z.center[1] - z.size[1] / 2), new THREE.Vector3(z.center[0] + z.size[0] / 2, 12, z.center[1] + z.size[1] / 2));
-  flyToBox(box);
-}
-
-const ready = [...devices.values()].filter((d) => d.type.model === 'ready').length;
-$('#count').innerHTML = `<b>${devices.size}</b> devices · <b>${Object.keys(ZONES).length}</b> zones · <b>${new Set([...devices.values()].map((d) => d.def.type)).size}</b> types · <b class="ok">${ready}</b> with an AI model`;
-buildList();
+$('#count').textContent = `${devices.length} machines`;
 $('#search').addEventListener('input', (e) => buildList(e.target.value));
 $('#search').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { const first = $('#list .dev-item'); if (first) { stopTour(); select(first.dataset.id); e.target.blur(); } }
   if (e.key === 'Escape') { e.target.value = ''; buildList(); e.target.blur(); }
 });
 
-// ------------------------------------------------------------------ toggles
-function toggle(btn, on) { btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); }
-$('#tgLabels').onclick = (e) => { const on = !e.currentTarget.classList.contains('on'); toggle(e.currentTarget, on); labels.domElement.classList.toggle('hidden', !on); };
-$('#tgNetwork').onclick = (e) => { const on = !e.currentTarget.classList.contains('on'); toggle(e.currentTarget, on); network.group.visible = on; };
-$('#btnHome').onclick = () => { stopTour(); goHome(); };
-$('#btnMenu').onclick = () => document.body.classList.toggle('side-open');
-function closeSidebarMobile() { document.body.classList.remove('side-open'); }
+// ---------------------------------------------------------------- right panel
+let rightRows = [];
+function renderRight() {
+  const right = $('#right');
+  const d = byId.get(state.selected);
+  rightRows = [];
+  if (!d) {
+    right.innerHTML = state.view === 'plant' ? highlightsHTML() : '';
+    $$('[data-pick]', right).forEach((b) => (b.onclick = () => { stopTour(); select(b.dataset.pick); }));
+    updateRight();
+    return;
+  }
+  const st = MODEL_STATUS[d.model];
+  const zone = ZONES[d.zone];
+  const metrics = d.type.metrics || [];
+  right.innerHTML = `
+    <div class="p-head">
+      <div>
+        <div class="p-type">${esc(d.type.name)}</div>
+        <h2>${esc(d.name)}</h2>
+        <div class="p-meta">${d.id.toUpperCase()} · ${esc(zone ? zone.name : d.zone)}</div>
+      </div>
+      <button class="icon-btn" id="pClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="badges">
+      <span class="badge" data-status="${d.model}"><i></i>${st.label}</span>
+      ${d.alarm ? `<span class="badge warn"><i></i>${esc(d.alarm.text)}</span>` : '<span class="badge ok"><i></i>Running normally</span>'}
+    </div>
+    <p class="p-desc">${esc(d.type.description || '')}</p>
+    <div class="p-sec"><span>Live readings</span><span class="dummy">Dummy data</span></div>
+    <div class="metrics">${metrics.map((m, i) => `
+      <div class="metric ${d.alarm && d.alarm.metric === i ? 'alarm' : ''}">
+        <div class="m-label">${esc(m[0])}</div>
+        <div class="m-value"><b data-i="${i}">–</b>${unit(m[1])}</div>
+        <canvas width="240" height="48" data-i="${i}"></canvas>
+      </div>`).join('')}
+    </div>
+    <div class="p-sec"><span>AI model</span></div>
+    <div class="model-box ${d.model}">
+      <p>${esc(st.text)}</p>
+      <button class="btn primary" disabled>${isAI(d) ? 'Open model (next step)' : 'No model yet'}</button>
+    </div>
+    ${state.view === 'dashboard'
+      ? '<button class="btn secondary wide" id="pShow3D">Show in 3D plant</button>'
+      : '<button class="btn secondary wide" id="pBack">Back to the whole plant</button>'}`;
+  $('#pClose').onclick = () => select(null);
+  $('#pBack') && ($('#pBack').onclick = goHome);
+  $('#pShow3D') && ($('#pShow3D').onclick = () => setView('plant'));
+  rightRows = metrics.map((m, i) => ({ d, i, val: $(`b[data-i="${i}"]`, right), cv: $(`canvas[data-i="${i}"]`, right) }));
+  updateRight();
+}
 
-// auto tour: visits each device in turn
+function highlightsHTML() {
+  const ai = devices.filter(isAI), alarms = devices.filter(hasAlarm);
+  const groups = new Map();
+  ai.forEach((d) => groups.set(d.type.name, [...(groups.get(d.type.name) || []), d]));
+  return `
+    <div class="card-head"><h3>Site highlights</h3><span class="dummy">Dummy data</span></div>
+    <div class="p-sec"><span>AI models in this plant</span><span>${groups.size} of ${new Set(devices.map((d) => d.def.type)).size} kinds</span></div>
+    ${[...groups].map(([name, list]) => `
+      <div class="hl-model">
+        <div class="hl-top"><b>${esc(name)}</b><span class="tag ready">AI model</span></div>
+        <div class="hl-chips">${list.map((d) => `<button class="chip-btn" data-pick="${d.id}">${esc(d.name.replace(/^.* /, ''))}</button>`).join('')}</div>
+      </div>`).join('')}
+    <p class="note">${devices.length - ai.length} other machines are placeholders until their models are built.</p>
+    <div class="p-sec"><span>Active alarms</span><span>${alarms.length}</span></div>
+    ${alarms.length ? alarms.map((d) => `
+      <button class="hl-alarm" data-pick="${d.id}"><i></i><span><b>${esc(d.name)}</b><small>${esc(d.alarm.text)}</small></span></button>`).join('') : '<p class="note">No active alarms.</p>'}
+    <div class="p-sec"><span>Energy mix</span><span>MW</span></div>
+    <div class="mix" id="mix"></div>
+    <div class="assistant">
+      <div class="as-head"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/></svg>Plant assistant<small class="soon">Soon</small></div>
+      <p>Ask questions like “what happens to C-201 if the inlet angle goes up 2°?”. It will answer by running the AI models.</p>
+      <input disabled placeholder="Coming later">
+    </div>`;
+}
+
+function updateRight() {
+  if (rightRows.length) {
+    const al = (d, i) => d.alarm && d.alarm.metric === i;
+    rightRows.forEach(({ d, i, val, cv }) => {
+      val.textContent = valueOf(d, i);
+      spark(cv, [d.type.metrics[i][3] === 0 ? [] : d.feed.history[i]], [al(d, i) ? css('--warn') : css('--accent')]);
+    });
+    return;
+  }
+  const mix = $('#mix');
+  if (mix) {
+    const rows = energyMix(), max = Math.max(...rows.map((r) => r[1]), 1);
+    mix.innerHTML = rows.map(([name, v]) => `
+      <div class="mix-row"><span>${esc(name)}</span><div class="bar"><i style="width:${(100 * v) / max}%"></i></div><b>${format(v, 1)}</b></div>`).join('');
+  }
+}
+
+// ---------------------------------------------------------------- 3D label values (per layer)
+function updateLabelValues() {
+  for (const d of devices) {
+    let text = '';
+    const m = d.type.metrics;
+    if (state.layer === 'ai' && isAI(d) && m[0]) text = `${valueOf(d, 0)} ${m[0][1] || ''}`.trim();
+    if (state.layer === 'energy' && isEnergy(d) && m[0]) text = `${valueOf(d, 0)} ${m[0][1] || ''}`.trim();
+    if (state.layer === 'alarms' && d.alarm) { const i = d.alarm.metric; text = `${valueOf(d, i)} ${m[i][1] || ''}`.trim(); }
+    plant.setLabelValue(d.id, text);
+  }
+}
+
+// ---------------------------------------------------------------- dashboard view
+function renderDash() {
+  const dash = $('#dash');
+  const keep = dash.scrollTop;
+  const show = devices.filter(LAYER_FILTER[state.layer]);
+  const ai = show.filter(isAI);
+  const others = show.filter((d) => !isAI(d));
+  dash.innerHTML = `
+    <div class="dash-inner">
+      <div class="dash-head">
+        <div><h2>Plant overview</h2><p>${esc(LAYER_TEXT[state.layer])} · ${show.length} of ${devices.length} machines</p></div>
+        <span class="dummy">Dummy data</span>
+      </div>
+      <div class="tiles" id="tiles"></div>
+      ${ai.length ? `<h3 class="sec">AI models <span>${ai.length}</span></h3>
+      <div class="grid big">${ai.map((d) => cardHTML(d, true)).join('')}</div>` : ''}
+      ${Object.entries(ZONES).map(([zid, z]) => {
+        const list = others.filter((d) => d.zone === zid);
+        return list.length ? `<h3 class="sec" style="--zc:${z.color}"><i></i>${esc(z.name)} <span>${list.length}</span></h3>
+          <div class="grid">${list.map((d) => cardHTML(d, false)).join('')}</div>` : '';
+      }).join('')}
+      ${show.length ? '' : '<p class="empty">No machines in this layer.</p>'}
+    </div>`;
+  $$('.mcard', dash).forEach((c) => (c.onclick = () => select(c.dataset.id)));
+  dash.scrollTop = keep;
+  updateDash();
+}
+
+function cardHTML(d, big) {
+  const m = d.type.metrics, n = big ? 4 : 2;
+  return `
+    <button class="mcard ${big ? 'big' : ''} ${d.id === state.selected ? 'active' : ''}" data-id="${d.id}" data-status="${d.model}" ${d.alarm ? 'data-alarm="1"' : ''}>
+      <div class="mc-top"><i></i><span class="mc-name">${esc(d.name)}</span>${tagHTML(d)}</div>
+      <div class="mc-type">${esc(d.type.name)}</div>
+      <div class="mc-vals">${m.slice(0, n).map((x, i) => `
+        <div class="${d.alarm && d.alarm.metric === i ? 'alarm' : ''}"><span>${esc(x[0])}</span><b data-v="${d.id}:${i}">–</b>${unit(x[1])}</div>`).join('')}
+      </div>
+      <canvas width="${big ? 520 : 300}" height="${big ? 70 : 40}" data-c="${d.id}"></canvas>
+    </button>`;
+}
+
+function updateDash() {
+  if (state.view !== 'dashboard') return;
+  const k = siteKpis();
+  $('#tiles').innerHTML = `
+    <div class="tile"><span>Machines</span><b>${k.machines}</b><small>${k.types} kinds · ${Object.keys(ZONES).length} areas</small></div>
+    <div class="tile"><span>With AI model</span><b class="ok">${k.aiMachines}</b><small>${k.aiTypes} models: compressor, pump</small></div>
+    <div class="tile"><span>Active alarms</span><b class="${k.alarms ? 'warn' : ''}">${k.alarms}</b><small>${k.alarms ? 'Transformer T-2' : 'All normal'}</small></div>
+    <div class="tile"><span>Power generated</span><b>${format(k.gen, 1)}<small> MW</small></b><canvas width="300" height="46" id="tGen"></canvas></div>
+    <div class="tile"><span>Site load</span><b>${format(k.load, 1)}<small> MW</small></b><canvas width="300" height="46" id="tLoad"></canvas></div>
+    <div class="tile"><span>Availability</span><b>${format(k.availability, 1)}<small> %</small></b><small>Machines running</small></div>`;
+  spark($('#tGen'), [kpiHistory.gen], [css('--gen')]);
+  spark($('#tLoad'), [kpiHistory.load], [css('--load')]);
+  $$('[data-v]').forEach((b) => { const [id, i] = b.dataset.v.split(':'); b.textContent = valueOf(byId.get(id), +i); });
+  $$('[data-c]').forEach((cv) => {
+    const d = byId.get(cv.dataset.c);
+    const i = d.alarm ? d.alarm.metric : d.type.metrics.findIndex((m) => m[3] !== 0);
+    if (i >= 0) spark(cv, [d.feed.history[i]], [d.alarm ? css('--warn') : isAI(d) ? css('--ok') : css('--accent')]);
+  });
+}
+
+// ---------------------------------------------------------------- settings
+const pop = $('#settings');
+$('#btnSettings').onclick = (e) => {
+  e.stopPropagation();
+  pop.hidden = !pop.hidden;
+  $('#btnSettings').setAttribute('aria-expanded', !pop.hidden);
+};
+addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target)) { pop.hidden = true; $('#btnSettings').setAttribute('aria-expanded', false); } });
+
+function applySettings() {
+  document.documentElement.dataset.theme = settings.theme;
+  plant.setTheme(settings.theme);
+  $$('#themeSeg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.theme === settings.theme));
+  plant.setLabels(settings.labels);
+  plant.setNetwork(settings.network);
+  $$('[data-set]').forEach((c) => (c.checked = !!settings[c.dataset.set]));
+  layout();
+  renderKpis();
+  updateRight();
+  if (state.view === 'dashboard') updateDash();
+}
+$$('#themeSeg button').forEach((b) => (b.onclick = () => { settings.theme = b.dataset.theme; saveSettings(); applySettings(); }));
+$$('[data-set]').forEach((c) => (c.onchange = () => {
+  const k = c.dataset.set;
+  if (k === 'tour') { c.checked ? startTour() : stopTour(); return; }
+  settings[k] = c.checked; saveSettings(); applySettings();
+}));
+
+// auto tour: visits each machine in turn (plant view)
 let tour = null;
 function startTour() {
-  const ids = [...devices.keys()];
-  let i = Math.max(0, ids.indexOf(selected) + 1);
+  if (state.view !== 'plant') setView('plant');
+  const ids = devices.map((d) => d.id);
+  let i = Math.max(0, ids.indexOf(state.selected) + 1);
   const step = () => { select(ids[i % ids.length]); i++; };
   step();
   tour = setInterval(step, 6000);
-  toggle($('#tgTour'), true);
+  settings.tour = true; $('[data-set="tour"]').checked = true;
 }
-function stopTour() { if (tour) { clearInterval(tour); tour = null; toggle($('#tgTour'), false); } }
-$('#tgTour').onclick = () => (tour ? stopTour() : startTour());
+function stopTour() {
+  if (!tour) return;
+  clearInterval(tour); tour = null;
+  settings.tour = false; $('[data-set="tour"]').checked = false;
+}
 
-// ------------------------------------------------------------------ picking
-const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tmpV = new THREE.Vector3();
-let down = null, pendingMove = null;
-function pick(ev) {
-  const r = renderer.domElement.getBoundingClientRect();
-  mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
-  ray.setFromCamera(mouse, camera);
-  const near = [];
-  for (const d of devices.values()) { const p = ray.ray.intersectBox(d.box, tmpV); if (p) near.push([p.distanceTo(ray.ray.origin), d]); }
-  near.sort((a, b) => a[0] - b[0]);
-  let best = null;
-  for (const [dist, d] of near) {
-    if (best && dist > best.distance) break;
-    const hit = ray.intersectObjects(d.pickables, false)[0];
-    if (hit && (!best || hit.distance < best.distance)) best = hit;
-  }
-  return best ? best.object.userData.deviceId : null;
+// ---------------------------------------------------------------- top bar, toast, keys
+let toastTimer = null;
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
 }
-renderer.domElement.addEventListener('pointermove', (e) => { if (!e.buttons) pendingMove = e; });
-renderer.domElement.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; stopTour(); flight = null; });
-renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
-  const id = pick(e);
-  if (id) select(id);
-  down = null;
-});
-renderer.domElement.addEventListener('pointerleave', () => setHover(null));
-controls.addEventListener('start', () => { flight = null; });
+$('#btnAssistant').onclick = () => toast('The plant assistant is coming later: it will answer questions by running the AI models.');
+$('#btnHome').onclick = goHome;
+$('#btnMenu').onclick = () => document.body.classList.toggle('side-open');
 
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
-  if (e.key === 'Escape') { stopTour(); selected ? select(null) : goHome(); }
-  if (e.key === '/') { e.preventDefault(); $('#search').focus(); }
-  if (e.key === 'h' || e.key === 'H') { stopTour(); goHome(); }
+  if (e.key === 'Escape') { stopTour(); if (!pop.hidden) pop.hidden = true; else if (state.selected) select(null); else goHome(); }
+  if (e.key === '/') { e.preventDefault(); if (state.view !== 'plant') setView('plant'); $('#search').focus(); }
+  if (e.key === 'h' || e.key === 'H') goHome();
   if (e.key === 't' || e.key === 'T') (tour ? stopTour() : startTour());
+  if (e.key === '1') setView('plant');
+  if (e.key === '2') setView('dashboard');
 });
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.setViewOffset(innerWidth, innerHeight, -viewShift, 0, innerWidth, innerHeight);
-  renderer.setSize(innerWidth, innerHeight);
-  labels.setSize(innerWidth, innerHeight);
-});
-
-// Keep the scene centred in the space left free by the sidebar and the details panel.
-let viewShift = 0;
-function updateViewOffset() {
-  const wide = innerWidth > 860;
-  const left = wide ? 290 : 0;
-  const right = wide && !panel.hidden ? 396 : 0;
-  const goal = (left - right) / 2;
-  if (Math.abs(goal - viewShift) < 0.5 && camera.view) return;
-  viewShift += (goal - viewShift) * 0.12;
-  camera.setViewOffset(innerWidth, innerHeight, -viewShift, 0, innerWidth, innerHeight);
-}
-
-// ------------------------------------------------------------------ loop
-const clock = new THREE.Clock();
-let lastPanel = 0;
-function frame() {
-  const dt = clock.getDelta(), t = clock.elapsedTime;
-  updateViewOffset();
-  if (flight) {
-    const u = Math.min(1, (performance.now() - flight.start) / flight.dur), k = ease(u);
-    camera.position.lerpVectors(flight.p0, flight.p1, k);
-    controls.target.lerpVectors(flight.t0, flight.t1, k);
-    if (u >= 1) flight = null;
-  }
-  controls.update();
-  for (const a of animators) a(t, dt);
-  if (selRing.visible) selRing.material.opacity = 0.55 + 0.35 * Math.sin(t * 3);
-  if (pendingMove) { setHover(pick(pendingMove)); pendingMove = null; }
-  if (t - lastPanel > 0.5) { lastPanel = t; updatePanel(false); }
-  renderer.render(scene, camera);
-  labels.render(scene, camera);
-  requestAnimationFrame(frame);
-}
-frame();
+// ---------------------------------------------------------------- start
+buildList();
+applySettings();
+renderRight();
+updateLabelValues();
+setInterval(() => {
+  tick();
+  renderKpis();
+  updateRight();
+  updateLabelValues();
+  updateDash();
+}, 1000);
 $('#loading').classList.add('done');
-window.__plant = { devices, scene, camera, controls, select, renderer, labels };
+window.__plant = { plant, state, settings, select, setView, setLayer };
