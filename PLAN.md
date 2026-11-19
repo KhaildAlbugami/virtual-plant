@@ -15,6 +15,12 @@ a live virtual copy of a real plant where each machine shows its real readings a
   Both read the same data, so the switch costs nothing to keep and can be removed later if we don't like it. The selected machine carries over.
 - **Dark mode by default, light mode in Settings.**
 - **Assistant:** placeholder button now; later it answers questions by running the models.
+- **Site look follows the cold-storage reference closely (2026-11-19, user's request):** machines grouped in buildings and yards by what they do,
+  pins with an icon over each building, a status ring, a recent-events table, bar charts, a legend check list, orange accent.
+  Buildings open (see-through walls, roof lifts off) to show the machines inside. Our own shapes and code; nothing copied from their files.
+- **Two sample sites:** Industrial facility (substation and overhead lines, electrical & UPS building, battery storage, compressor house,
+  pump station, cooling plant, backup diesel, workshop) and Oil & gas facility (wellpad with pumpjacks, separation, gas compression,
+  tank farm, crude pumps, gas turbine power plant with export line, flare and LPG spheres, truck loading). The first open-site version is in `saved_v1_open_site/`.
 
 ## Phases
 
@@ -24,8 +30,8 @@ a live virtual copy of a real plant where each machine shows its real readings a
 - Agree the pump model's inputs and outputs with the coworker.
 - Separate GitHub repository for the plant project.
 
-### 2. The main screen (started)
-- 3D plant in the centre, left panel (site summary, machine list), right panel (selected machine, or site highlights when nothing is selected).
+### 2. The main screen (started; redone 2026-11-19 with buildings and two sites)
+- 3D plant in the centre, left panel (site summary, charts, buildings and machines), right panel (status, AI models, events; or the selected building or machine).
 - Layer bar at the bottom: Overview, AI models (AI machines in colour, the rest greyed), Energy (power network and loads), Alarms.
 - Plant / Dashboard switch; the Dashboard is a full executive view: site numbers, then a card per machine grouped by area.
 - Settings: dark / light theme, labels, network lines, auto tour.

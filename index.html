@@ -26,29 +26,36 @@
       <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <div class="brand">
-      <span class="mark"></span>
+      <span class="mark"><i></i></span>
       <div>
         <h1>Virtual plant</h1>
-        <p>Prototype · placeholder machines · dummy data</p>
+        <p id="siteSub">Prototype · dummy data</p>
       </div>
     </div>
 
-    <div class="seg view-switch" role="tablist" aria-label="View">
+    <nav class="tabs view-switch" role="tablist" aria-label="View">
       <button role="tab" data-view="plant" aria-selected="true">
-        <svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 13l9 5 9-5"/></svg>Plant
+        <svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l5 3V9l5 3V5h4v16"/></svg>Plant
       </button>
       <button role="tab" data-view="dashboard" aria-selected="false">
         <svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z"/></svg>Dashboard
       </button>
-    </div>
+    </nav>
 
     <div class="actions">
+      <div class="site-pick">
+        <button class="chip" id="btnSite" aria-haspopup="true" aria-expanded="false" title="Switch site">
+          <svg viewBox="0 0 24 24"><path d="M12 22s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          <span id="siteName">Site</span>
+          <svg class="caret" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="menu-pop" id="siteMenu" hidden></div>
+      </div>
+      <span class="chip date" id="date"></span>
+      <span class="clock" id="clock">--:--:--</span>
       <button class="btn secondary" id="btnAssistant" title="Plant assistant (coming later)">
         <svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z"/></svg>
         <span>Assistant</span><small class="soon">Soon</small>
-      </button>
-      <button class="btn secondary" id="btnHome" title="Back to the whole plant (H)">
-        <svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7M6 10v10h12V10"/></svg><span>Overview</span>
       </button>
       <button class="icon-btn" id="btnSettings" aria-label="Settings" aria-expanded="false">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
@@ -56,40 +63,50 @@
     </div>
   </header>
 
-  <!-- left panel: site numbers + machine list -->
+  <!-- left panel: site numbers, energy charts, buildings and machines -->
   <aside class="side left" id="left">
+    <section class="card site-card">
+      <div class="area"><span class="ai-ico"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l5 3V9l5 3V5h4v16"/></svg></span><span>Site area</span><b id="area"></b></div>
+      <div class="tiles3" id="tiles3"></div>
+    </section>
     <section class="card">
-      <div class="card-head"><h3>Site now</h3><span class="dummy">Dummy data</span></div>
-      <div class="kpis" id="kpis"></div>
-      <div class="chart-head"><span><i class="sw gen"></i>Generated</span><span><i class="sw load"></i>Load</span><span class="unit">MW · last minute</span></div>
-      <canvas id="siteChart" width="560" height="150"></canvas>
+      <div class="card-head"><h3 id="energyTitle">Site energy</h3><span class="sub">last 14 hours · dummy data</span></div>
+      <div id="charts"></div>
     </section>
     <section class="card grow">
-      <div class="card-head"><h3>Machines</h3><span class="count" id="count"></span></div>
-      <input id="search" type="search" placeholder="Search machines   ( / )" autocomplete="off">
+      <div class="card-head"><h3>Buildings and machines</h3><span class="sub" id="count"></span></div>
+      <input id="search" type="search" placeholder="Search   ( / )" autocomplete="off">
       <div id="list"></div>
-      <div class="legend">
-        <span><i data-status="ready"></i>AI model</span>
-        <span><i data-status="dev"></i>In progress</span>
-        <span><i data-status="planned"></i>Placeholder</span>
-        <span><i class="alarm"></i>Alarm</span>
-      </div>
     </section>
   </aside>
 
-  <!-- right panel: selected machine, or site highlights when nothing is selected -->
+  <!-- right panel: status, AI models, events; or the selected building / machine -->
   <aside class="side right" id="right"></aside>
 
-  <!-- dashboard view: executive overview of the whole plant (same data as the 3D view) -->
+  <!-- dashboard view: executive overview of the whole site (same data as the 3D view) -->
   <main class="dash" id="dash" hidden></main>
 
-  <!-- layers (3D) / filters (dashboard) -->
-  <nav class="layerbar seg" id="layers" aria-label="Layers">
-    <button data-layer="overview" aria-pressed="true"><i class="ld overview"></i>Overview</button>
-    <button data-layer="ai" aria-pressed="false"><i class="ld ai"></i>AI models</button>
-    <button data-layer="energy" aria-pressed="false"><i class="ld energy"></i>Energy</button>
-    <button data-layer="alarms" aria-pressed="false"><i class="ld alarms"></i>Alarms</button>
-  </nav>
+  <!-- bottom: overview button + layers (3D) / filters (dashboard) -->
+  <div class="bottombar">
+    <button class="round" id="btnHome" title="Whole site (H)"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7M6 10v10h12V10"/></svg></button>
+    <nav class="layerbar" id="layers" aria-label="Layers">
+      <button data-layer="overview" aria-pressed="true"><i class="ld overview"></i>Overview</button>
+      <button data-layer="ai" aria-pressed="false"><i class="ld ai"></i>AI models</button>
+      <button data-layer="energy" aria-pressed="false"><i class="ld energy"></i>Energy</button>
+      <button data-layer="alarms" aria-pressed="false"><i class="ld alarms"></i>Alarms</button>
+    </nav>
+    <div class="view-pick">
+      <button class="btn secondary" id="btnView" aria-expanded="false" aria-controls="legendBox"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span>Show</span></button>
+      <div class="legend-box" id="legendBox" hidden>
+        <label><input type="checkbox" data-tog="names"><span>Building names</span></label>
+        <label><input type="checkbox" data-tog="markers"><span>Machine markers</span></label>
+        <label><input type="checkbox" data-tog="network"><span>Cables and pipes</span></label>
+        <label><input type="checkbox" data-tog="xray"><span>See inside buildings</span></label>
+        <div class="kinds" id="kinds"></div>
+      </div>
+    </div>
+  </div>
+
 
   <div class="popover" id="settings" hidden>
     <h4>Appearance</h4>
@@ -99,16 +116,16 @@
         <button data-theme="light">Light</button>
       </div>
     </div>
+    <h4>Site</h4>
+    <div class="row"><span>Show</span><div class="seg small" id="siteSeg"></div></div>
     <h4>Plant view</h4>
-    <label class="row"><span>Machine labels</span><input type="checkbox" class="switch" data-set="labels"></label>
-    <label class="row"><span>Network lines</span><input type="checkbox" class="switch" data-set="network"></label>
     <label class="row"><span>Side panels</span><input type="checkbox" class="switch" data-set="panels"></label>
     <label class="row"><span>Auto tour</span><input type="checkbox" class="switch" data-set="tour"></label>
-    <p class="keys">Keys: <b>1</b> plant · <b>2</b> dashboard · <b>H</b> overview · <b>/</b> search · <b>T</b> tour · <b>Esc</b> back</p>
+    <p class="keys">Keys: <b>1</b> plant · <b>2</b> dashboard · <b>H</b> whole site · <b>X</b> see inside · <b>/</b> search · <b>T</b> tour · <b>Esc</b> back</p>
   </div>
 
   <div class="toast" id="toast" role="status"></div>
-  <div id="loading">Building the plant…</div>
+  <div id="loading">Building the site…</div>
 
   <script type="module" src="js/main.js"></script>
 </body>

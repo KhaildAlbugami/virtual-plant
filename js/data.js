@@ -1,116 +1,146 @@
 // The shared data layer ("backend") of the platform.
 // The 3D plant view and the dashboard view both read from here and never keep their own copy,
-// so they always show the same machines, statuses and readings.
+// so they always show the same buildings, machines, states and readings.
 // Today the readings are dummy waves (dummy.js). Later this file is where live plant data and model results come in.
 
-import { TYPES, CATEGORIES, MODEL_STATUS } from './catalog.js';
-import { ZONES, DEVICES, LINKS } from './layout.js';
+import { TYPES, CATEGORIES, MODEL_STATUS, STATES } from './catalog.js';
+import { SITES, SITE_ORDER, LINK_KINDS } from './sites.js';
 import { DummyFeed } from './dummy.js';
 
-export { TYPES, CATEGORIES, MODEL_STATUS, ZONES, LINKS };
+export { TYPES, CATEGORIES, MODEL_STATUS, STATES, SITES, SITE_ORDER, LINK_KINDS };
 
-// Devices without a position get a free slot in their zone.
-function autoPlace(list) {
-  const used = {};
-  return list.map((d) => {
-    if (d.pos) return d;
-    const z = ZONES[d.zone];
-    if (!z) return { ...d, pos: [0, 0] };
-    const k = (used[d.zone] = (used[d.zone] || 0) + 1) - 1;
-    const perRow = Math.max(1, Math.floor((z.size[0] - 10) / 12));
-    return { ...d, pos: [z.center[0] - z.size[0] / 2 + 8 + (k % perRow) * 12, z.center[1] + z.size[1] / 2 - 8 - Math.floor(k / perRow) * 12] };
-  });
+// ---------------------------------------------------------------- which site
+function pickSite() {
+  try {
+    const q = new URLSearchParams(location.search).get('site');
+    if (q && SITES[q]) return q;
+    const s = localStorage.getItem('vp.site');
+    if (s && SITES[s]) return s;
+  } catch (e) {}
+  return 'industrial';
+}
+export const siteId = pickSite();
+export const SITE = SITES[siteId];
+export function switchSite(id) {
+  if (!SITES[id] || id === siteId) return;
+  try { localStorage.setItem('vp.site', id); } catch (e) {}
+  const u = new URL(location.href);
+  u.searchParams.delete('site');
+  location.href = u.toString();
 }
 
-/** One record per machine: what it is, where it is, its AI model status, alarm and readings. */
+// ---------------------------------------------------------------- groups and machines
+/** Buildings and yards. */
+export const groups = SITE.groups.map((g) => ({ ...g, devices: [] }));
+export const groupById = new Map(groups.map((g) => [g.id, g]));
+
+/** One record per machine: what it is, where it is, its AI model status, state and readings. */
 export const devices = [];
 export const byId = new Map();
-{
-  const seen = new Set();
-  for (const def of autoPlace(DEVICES)) {
-    if (seen.has(def.id)) { console.warn(`[plant] duplicate id ${def.id}`); continue; }
-    seen.add(def.id);
+for (const g of groups) {
+  for (const def of SITE.groups.find((x) => x.id === g.id).devices) {
+    if (byId.has(def.id)) { console.warn(`[plant] duplicate id ${def.id}`); continue; }
     const type = TYPES[def.type];
     if (!type) { console.warn(`[plant] ${def.id}: unknown type "${def.type}"`); continue; }
-    if (!ZONES[def.zone]) console.warn(`[plant] ${def.id}: unknown zone "${def.zone}"`);
+    const alarm = def.alarm || null;
     const d = {
       id: def.id, def, type,
-      name: def.name || `${type.name} ${def.id.toUpperCase()}`,
-      zone: def.zone,
+      name: def.name || `${type.name} ${def.id}`,
+      group: g, groupId: g.id,
+      pos: [g.pos[0] + def.at[0], g.pos[1] + def.at[1]],
       category: type.category,
       model: MODEL_STATUS[type.model] ? type.model : 'planned',
-      alarm: def.alarm || null,
-      feed: new DummyFeed(def.id, type.metrics, def.alarm),
+      alarm,
+      state: def.offline ? 'offline' : alarm ? alarm.level : 'normal',
+      stateText: def.offline || (alarm ? alarm.text : STATES.normal),
+      feed: new DummyFeed(def.id, type.metrics, def.offline ? null : alarm),
     };
     devices.push(d);
     byId.set(d.id, d);
+    g.devices.push(d);
   }
 }
 
 export const isAI = (d) => d.model === 'ready';
-export const hasAlarm = (d) => !!d.alarm;
-export const isEnergy = (d) => ['power', 'grid', 'storage'].includes(d.category);
+export const hasAlarm = (d) => d.state === 'alarm' || d.state === 'warning';
+export const isEnergy = (d) => ['electrical', 'storage'].includes(d.category);
+export const isBuilding = (g) => g.kind === 'building';
 
-/** Latest value of metric i (fixed metrics with zero swing keep their typical value). */
+/** Latest value of metric i (offline machines read 0 on moving metrics; fixed metrics keep their value). */
 export function latest(d, i) {
   const m = d.type.metrics[i];
   if (!m) return null;
-  if (d.type.builder === 'controlRoom' && i === 0) return devices.length;
+  if (d.type.builder === 'controlRoom' && i === 0) return devices.filter((x) => x.state !== 'offline').length;
   if (m[3] === 0) return m[2];
+  if (d.state === 'offline') return 0;
   const h = d.feed.history[i];
   return h.length ? h[h.length - 1] : d.feed.value(i, 0);
 }
 
+/** Worst state in a list of machines (for building markers). */
+const RANK = { normal: 0, offline: 1, warning: 2, alarm: 3 };
+export function worstState(list) {
+  return list.reduce((w, d) => (RANK[d.state] > RANK[w] ? d.state : w), 'normal');
+}
+
 // ---------------------------------------------------------------- site-wide numbers
-const sum = (list, i) => list.reduce((s, d) => s + (latest(d, i) || 0), 0);
-const GEN = () => devices.filter((d) => d.category === 'power' && d.type.metrics[0] && /MW/.test(d.type.metrics[0][1]));
-export const kpiHistory = { gen: [], load: [] };
+export const siteFeed = new DummyFeed(`site-${siteId}`, SITE.metrics, null);
+export function siteValue(i) {
+  const h = siteFeed.history[i];
+  return h && h.length ? h[h.length - 1] : SITE.metrics[i][2];
+}
 
 export function siteKpis() {
-  const gen = sum(GEN(), 0);
-  const cr = devices.find((d) => d.type.builder === 'controlRoom');
-  const load = cr ? latest(cr, 2) : gen * 0.9;
+  const count = (s) => devices.filter((d) => d.state === s).length;
   return {
     machines: devices.length,
+    buildings: groups.length,
     aiMachines: devices.filter(isAI).length,
     aiTypes: new Set(devices.filter(isAI).map((d) => d.def.type)).size,
     types: new Set(devices.map((d) => d.def.type)).size,
-    alarms: devices.filter(hasAlarm).length,
-    gen, load,
-    availability: 100 * (devices.length - devices.filter(hasAlarm).length * 0.5) / devices.length,
+    normal: count('normal'), warning: count('warning'), alarm: count('alarm'), offline: count('offline'),
+    availability: (100 * (devices.length - count('offline') - 0.5 * count('alarm'))) / devices.length,
   };
 }
 
-/** Power produced by each kind of source, for the energy mix bars. */
-export function energyMix() {
-  const out = new Map();
-  for (const d of GEN()) out.set(d.type.name, (out.get(d.type.name) || 0) + (latest(d, 0) || 0));
-  return [...out].sort((a, b) => b[1] - a[1]);
+/** A site metric over the last 14 hours in 2-hour steps (dummy, repeatable); the last bar is live. */
+export function recentBars(i) {
+  const [, , base, swing] = SITE.metrics[i];
+  const hour = new Date().getHours();
+  const out = [];
+  for (let k = 7; k >= 0; k--) {
+    const h = (hour - 2 * k + 48) % 24;
+    const day = 0.84 + 0.16 * Math.sin(((h - 6) / 24) * Math.PI * 2);
+    out.push({ h, v: k ? base * day + swing * Math.sin(h * 2.7 + i) : siteValue(i) });
+  }
+  return out;
+}
+
+/** Recent events: alarms and warnings first, then routine events (dummy, repeatable). */
+export function events() {
+  const out = [];
+  const now = Date.now();
+  const flagged = devices.filter((d) => d.state !== 'normal');
+  flagged.forEach((d, k) => out.push({ t: now - (8 + k * 23) * 60000, d, text: d.stateText, state: d.state }));
+  const routine = ['Started', 'Inspection done', 'Back to normal', 'Filter changed', 'Load changed'];
+  devices.filter((d) => d.state === 'normal').filter((_, k) => k % 5 === 2).slice(0, 6)
+    .forEach((d, k) => out.push({ t: now - (40 + k * 37) * 60000, d, text: routine[k % routine.length], state: 'normal' }));
+  return out.sort((a, b) => b.t - a.t);
 }
 
 // ---------------------------------------------------------------- clock
 // Every second all readings move on one step. Both views redraw from the same numbers.
-let t0 = performance.now() / 1000;
+const t0 = performance.now() / 1000;
 export const now = () => performance.now() / 1000 - t0;
 
 export function warmAll() {
   const t = now();
   devices.forEach((d) => d.feed.warm(t, 1));
-  kpiHistory.gen.length = kpiHistory.load.length = 0;
-  // site history = sum of the device histories that warm() just filled
-  const cr = devices.find((x) => x.type.builder === 'controlRoom');
-  for (let k = 0; k < 60; k++) {
-    let g = 0;
-    for (const d of GEN()) g += d.feed.history[0][k] ?? 0;
-    kpiHistory.gen.push(g);
-    kpiHistory.load.push(cr ? cr.feed.history[2][k] ?? 0 : g * 0.9);
-  }
+  siteFeed.warm(t, 1);
 }
 
 export function tick() {
   const t = now();
   devices.forEach((d) => d.feed.sample(t));
-  const k = siteKpis();
-  kpiHistory.gen.push(k.gen); kpiHistory.load.push(k.load);
-  if (kpiHistory.gen.length > 60) { kpiHistory.gen.shift(); kpiHistory.load.shift(); }
+  siteFeed.sample(t);
 }
