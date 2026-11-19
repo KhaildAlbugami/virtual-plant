@@ -7,6 +7,7 @@ import {
   isAI, isEnergy, latest, siteKpis, siteValue, siteFeed, recentBars, events, worstState, warmAll, tick,
 } from './data.js';
 import { createPlant3D } from './scene3d.js';
+import { createMachineView, hasMachineView } from './machineView.js';
 import { format } from './dummy.js';
 import { ICONS } from './icons.js';
 
@@ -37,6 +38,16 @@ const plant = createPlant3D({
   onHover: (id) => hover(id),
 });
 plant.onUserMove = () => stopTour();
+
+// machine view: a compressor opens with its AI model running in the browser
+const mv = createMachineView({ onClose: () => { plant.setPaused(state.view !== 'plant'); renderRight(); } });
+function openMachine(d) {
+  if (!hasMachineView(d)) return;
+  stopTour();
+  plant.setPaused(true);
+  mv.open(d);
+  layout();
+}
 
 // layers: which machines stand out (3D) / which machines are listed (dashboard)
 const LAYER_FILTER = { overview: () => true, ai: isAI, energy: isEnergy, alarms: (d) => d.state !== 'normal' };
@@ -72,6 +83,7 @@ function goHome() { stopTour(); select(null); if (state.view === 'plant') plant.
 
 // ---------------------------------------------------------------- view switch
 function setView(v) {
+  if (mv.isOpen()) mv.close();
   state.view = v === 'dashboard' ? 'dashboard' : 'plant';
   document.body.dataset.view = state.view;
   $$('.view-switch button').forEach((b) => b.setAttribute('aria-selected', b.dataset.view === state.view));
@@ -104,6 +116,7 @@ function layout() {
   document.body.classList.toggle('right-open', rightOpen);
   const narrow = innerWidth <= 1280;
   plant.setInsets(panels ? (narrow ? 312 : 348) : 0, panels ? (narrow ? 352 : 388) : 0);
+  mv.setInsets(wide ? (narrow ? 312 : 348) : 0, wide ? (narrow ? 352 : 388) : 0);
 }
 addEventListener('resize', layout);
 
@@ -282,6 +295,7 @@ function renderRight() {
   right.dataset.mode = isGroupId(sel) ? 'group' : sel ? 'machine' : 'site';
   $$('[data-pick]', right).forEach((b) => (b.onclick = () => { stopTour(); select(b.dataset.pick); }));
   $('#pClose', right) && ($('#pClose', right).onclick = () => select(null));
+  $('#pOpen', right) && ($('#pOpen', right).onclick = () => openMachine(byId.get(state.selected)));
   $('#pBack', right) && ($('#pBack', right).onclick = goHome);
   $('#pShow3D', right) && ($('#pShow3D', right).onclick = () => setView('plant'));
   $('#pAsk', right) && ($('#pAsk', right).onclick = () => toast('The plant assistant is coming later: it will answer questions by running the AI models.'));
@@ -376,8 +390,10 @@ function machineHTML(d) {
       </div>
       <div class="p-sec"><span>AI model</span></div>
       <div class="model-box ${d.model}">
-        <p>${esc(st.text)}</p>
-        <button class="btn primary" disabled>${isAI(d) ? 'Open model (next step)' : 'No model yet'}</button>
+        <p>${hasMachineView(d) ? 'Physics-based AI model built by the team. Open it to change the operating conditions and see the predicted airflow; it runs in your browser.' : esc(st.text)}</p>
+        ${hasMachineView(d)
+          ? '<button class="btn primary" id="pOpen">Open model</button>'
+          : `<button class="btn primary" disabled>${isAI(d) ? 'Model view comes next' : 'No model yet'}</button>`}
       </div>
       ${state.view === 'dashboard'
         ? '<button class="btn secondary wide" id="pShow3D">Show in 3D plant</button>'
@@ -521,6 +537,7 @@ addEventListener('click', (e) => {
 function applySettings() {
   document.documentElement.dataset.theme = settings.theme;
   plant.setTheme(settings.theme);
+  mv.setTheme();
   $$('#themeSeg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.theme === settings.theme));
   $$('[data-set]').forEach((c) => (c.checked = !!settings[c.dataset.set]));
   applyToggles();
@@ -570,6 +587,8 @@ function clock() {
 }
 
 addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
+  if (mv.isOpen()) { if (e.key === 'Escape') mv.close(); if (e.key === '1' || e.key === '2') setView(e.key === '1' ? 'plant' : 'dashboard'); return; }
   if (e.target.tagName === 'INPUT') return;
   if (e.key === 'Escape') { stopTour(); if (!pop.hidden) pop.hidden = true; else if (state.selected) select(byId.get(state.selected) ? '@' + byId.get(state.selected).groupId : null); else goHome(); }
   if (e.key === '/') { e.preventDefault(); if (state.view !== 'plant') setView('plant'); $('#search').focus(); }
@@ -598,4 +617,4 @@ setInterval(() => {
   if (++n % 20 === 0 && !state.selected && state.view === 'plant') renderRight(); // refresh the event times now and then
 }, 1000);
 $('#loading').classList.add('done');
-window.__plant = { plant, state, settings, select, setView, setLayer };
+window.__plant = { plant, state, settings, select, setView, setLayer, mv, openMachine };

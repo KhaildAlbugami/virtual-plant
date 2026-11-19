@@ -38,11 +38,15 @@ a live virtual copy of a real plant where each machine shows its real readings a
 - Placeholder Assistant button.
 - Done when: one screen shows the plant and the numbers together, the switch works both ways, and anyone can tell AI machines from placeholders at a glance.
 
-### 3. The compressor comes alive
+### 3. The compressor comes alive (done 2026-11-19, first version)
 - Machine view: the compressor comes apart (exploded view) and the inside shows the model's predicted airflow.
 - Sliders for the inputs (inlet angle, exit pressure) and a "Run model" button that calls the real model.
 - Decide where models run: in the browser (simple, offline) or on a server (better for many models and customers).
 - Done when: you can open the compressor, change an input and see a real prediction.
+- Result: "Open model" on any compressor -> machine view (Outside / Taken apart / Airflow). The final 3D model runs in the browser
+  (ONNX Runtime Web: graphics card ~0.2 s for 32 heights, processor ~2 s for 9). Each compressor = one real unseen test blade.
+  Browser numbers match `predict.py`. Decision for now: models run in the browser; a server comes when there are many models or customers.
+- Still open: offline copy (ONNX Runtime and three.js from a CDN today); the pump in stage 4.
 
 ### 4. The pump, and a routine for any model
 - Plug in the pump model the same way as the compressor.

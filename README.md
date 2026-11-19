@@ -3,7 +3,8 @@
 A 3D industrial site that will hold all the team's physics-based AI models: every machine is a 3D object you can click to see its details.
 Machines are grouped in **buildings and yards** by what they do (substation, electrical & UPS building, compressor house, pump station, ...).
 Two sample sites: **Industrial facility** and **Oil & gas facility** (switch with the site button at the top, or in Settings).
-The shapes are built in code, and all readings are **dummy data**. No model is connected yet.
+The shapes are built in code, and all plant readings are **dummy data**. One real model is connected: the compressors open into a
+**machine view** that runs the team's final 3D blade model in the browser (see below).
 
 The first version (open site, no buildings) is saved in `saved_v1_open_site/`.
 
@@ -13,7 +14,7 @@ The first version (open site, no buildings) is saved in `saved_v1_open_site/`.
 python -m http.server 8767 --bind 127.0.0.1 --directory virtual_plant
 ```
 
-Then open http://127.0.0.1:8767 (add `?site=oilgas` to open the oil & gas site). It needs internet for now (three.js comes from a CDN).
+Then open http://127.0.0.1:8767 (add `?site=oilgas` to open the oil & gas site). It needs internet for now (three.js and ONNX Runtime come from a CDN).
 
 Controls: drag to turn, right-drag to pan, scroll to zoom, click a building or a machine.
 `1` = plant, `2` = dashboard, `H` = whole site, `X` = see inside all buildings, `/` = search, `T` = auto tour, `Esc` = back.
@@ -24,6 +25,25 @@ At the bottom: whole-site button, layers (Overview, AI models, Energy, Alarms) a
 (building names, machine markers, cables and pipes, see inside buildings). Clicking a building opens it: the walls turn
 see-through and the roof lifts off so the machines inside show. Settings (gear icon): dark / light theme, site, side panels, auto tour.
 The plan is in `PLAN.md`.
+
+## Machine view: the compressor with its AI model
+
+Click a compressor (C-101, C-102, C-103 on the industrial site; K-101, K-102 on the oil & gas site), then **Open model**.
+- **Outside / Taken apart / Airflow** (bottom bar): the upper casing and the rotor lift out and the first blade row (the one with the
+  AI model) glows; then one passage of that row is shown unrolled flat (3 copies side by side), coloured by the model's prediction
+  from the bottom wall to the top wall. Colour by Mach, speed, pressure or temperature; "Middle height" adds the mid-height map;
+  point at the passage to read the values.
+- **Inputs**: inlet flow angle and exit pressure sliders (dots = the conditions the simulation was run at). The model runs as you move
+  them (graphics card) or when you let go / press **Run model** (processor).
+- **Results**: exit flow angle, exit Mach, pressure loss and shock position (the team's scalar model, precomputed on a fine grid),
+  highest Mach and pressure rise (from the predicted map), plus the same warnings as `bladenet_pinn/predict.py`.
+- Each compressor uses a real **test blade** the model never saw (blades 394, 115, 121, 383, 140). The compressor body is an illustration;
+  its blades use the real blade shape. Checked: the browser gives the same numbers as `predict.py` (blade 394: highest Mach 1.59,
+  exit angle 23.7°).
+- Speed: about 0.16-0.2 s for all 32 heights on a graphics card (WebGPU). Without one it runs 9 heights on the processor (~2 s) and fills in between.
+- Files: `models/compressor/` (model 16 MB with half-precision weights, blade data), made by
+  `python virtual_plant/tools/pack_compressor.py` from the project folder (needs the project's `models/` and `features/`).
+  Code: `js/bladeModel.js` (loads and runs the model), `js/machineView.js` (the view).
 
 ## Files
 
@@ -39,6 +59,9 @@ The plan is in `PLAN.md`.
 | `js/data.js` | **Shared data layer**: every building and machine, AI status, state, readings, site totals, events. Both views read from here. |
 | `js/scene3d.js` | The 3D site: machines, pins, markers, camera, clicking, layers, buildings opening, light/dark. |
 | `js/main.js` | The screen: top bar, site switch, Plant / Dashboard, side panels, layer bar, legend, settings. |
+| `js/machineView.js` | Machine view of a compressor: comes apart, sliders, airflow passage, results. |
+| `js/bladeModel.js` | Loads and runs the compressor blade model in the browser (ONNX Runtime Web). |
+| `models/compressor/` | The packed model and blade data (`tools/pack_compressor.py`). |
 
 ## Add a machine of an existing kind (1 line)
 

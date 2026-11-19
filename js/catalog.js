@@ -19,7 +19,7 @@ export const CATEGORIES = {
 };
 
 export const MODEL_STATUS = {
-  ready:   { label: 'AI model ready',    text: 'Physics-based AI model built by the team. Running it from this view is the next step.' },
+  ready:   { label: 'AI model ready',    text: 'Physics-based AI model built by the team. Its model view comes in the next stage.' },
   dev:     { label: 'Model in progress', text: 'A physics-based AI model for this machine is being built.' },
   planned: { label: 'Placeholder',       text: 'No model yet. This machine is here to show how the platform will grow.' },
 };
