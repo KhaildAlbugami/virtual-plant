@@ -618,3 +618,5 @@ setInterval(() => {
 }, 1000);
 $('#loading').classList.add('done');
 window.__plant = { plant, state, settings, select, setView, setLayer, mv, openMachine };
+// the showroom links here with ?view=dashboard
+if (new URLSearchParams(location.search).get('view') === 'dashboard') setView('dashboard');

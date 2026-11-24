@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model showroom</title>
+  <link rel="stylesheet" href="css/showroom.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="stage" aria-hidden="true"></div>
+  <div id="pins" aria-hidden="true"></div>
+
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i></span><b id="brandName">Physics AI</b><span id="brandProduct">Model showroom</span></div>
+    <nav class="modes" aria-label="Mode">
+      <a href="index.html">Plant</a>
+      <a href="showroom.html" aria-current="page">Showroom</a>
+      <a href="index.html?view=dashboard">Dashboard</a>
+    </nav>
+    <div class="tools">
+      <button class="icon" id="btnKeys" aria-label="Keyboard keys" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg>
+      </button>
+      <button class="icon" id="btnFull" aria-label="Full screen">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="title" id="title" aria-live="polite"></section>
+  <aside class="card-col" id="card"></aside>
+
+  <footer class="bottom">
+    <div class="portfolio" id="portfolio"></div>
+    <div class="nav">
+      <button class="round" id="btnPrev" aria-label="Previous machine"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <div class="next-label" id="nextLabel"></div>
+      <button class="round primary" id="btnNext" aria-label="Next machine"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+  </footer>
+
+  <div class="keys" id="keys" hidden>
+    <h3>Keys</h3>
+    <dl>
+      <dt><kbd>→</kbd> <kbd>←</kbd></dt><dd>Next / previous machine</dd>
+      <dt><kbd>O</kbd></dt><dd>Open it up / close it</dd>
+      <dt><kbd>Space</kbd></dt><dd>Stop / start the turntable</dd>
+      <dt><kbd>F</kbd></dt><dd>Full screen</dd>
+      <dt><kbd>H</kbd></dt><dd>Hide / show the cards</dd>
+    </dl>
+    <p>Drag the machine to turn it.</p>
+  </div>
+
+  <div class="veil" id="veil"><p>Setting the stage</p></div>
+
+  <script type="module" src="js/showroom/main.js"></script>
+</body>
+</html>

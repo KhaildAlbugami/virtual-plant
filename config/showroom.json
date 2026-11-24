@@ -1,0 +1,48 @@
+{
+  "brand": {
+    "name": "Physics AI",
+    "product": "Model showroom",
+    "accent": "#FF6A1A"
+  },
+
+  "portfolio": {
+    "about": "One segment per kind of machine in js/catalog.js. 'ready' there = live here, unless listed below.",
+    "override": { "pump": "dev" }
+  },
+
+  "exhibits": [
+    {
+      "id": "C-101",
+      "kind": "airCompressor",
+      "status": "live",
+      "area": "Compressor house",
+      "title": ["Axial air", "compressor"],
+      "lead": "Air goes in, pressure comes out. Our model predicts how the air moves through its first blade row, from the bottom wall to the top wall.",
+      "facts": [["10", "numbers go in"], ["5", "maps of the air come out"], ["32", "heights, wall to wall"]],
+      "tag": "Real blade 394 · the model never saw it in training",
+      "question": "How does the air flow through this blade row, for any inlet angle and exit pressure?",
+      "takes": ["Inlet flow angle", "Exit pressure", "Blade shape · 7 numbers"],
+      "maps": ["Pressure", "Temperature", "Density", "Speed", "Mach"],
+      "numbers": ["Energy loss", "Exit flow angle", "Exit Mach", "Shock position", "Shock strength"],
+      "open": "Take it apart",
+      "close": "Put it back",
+      "pins": { "row": "The blade row our model sees", "casing": "Upper casing", "rotor": "Rotor" }
+    },
+    {
+      "id": "T-1",
+      "kind": "powerTransformer",
+      "status": "coming",
+      "area": "Substation",
+      "title": ["Power", "transformer"],
+      "lead": "Steps the grid voltage down for the plant. The machine is here and can be explored. Its model is not built yet.",
+      "facts": [["3", "inputs it would take"], ["2", "answers it would give"], ["0", "predictions so far"]],
+      "tag": "Placeholder · drawn, not computed",
+      "question": "How hot do the windings get at 120% load on a 45 °C day?",
+      "takes": ["Load", "Ambient temperature", "Cooling mode"],
+      "gives": [["gauge", "Winding hot-spot", "°C"], ["bar", "Insulation ageing", "× normal rate"]],
+      "open": "Look inside",
+      "close": "Close it",
+      "pins": { "core": "Steel core", "lv": "Low-voltage winding", "hv": "High-voltage winding", "tank": "Tank · filled with oil" }
+    }
+  ]
+}

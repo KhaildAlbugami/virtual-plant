@@ -88,3 +88,20 @@ a `pos` and `size`, an `icon` from `js/icons.js`, and its machines. Add `['newId
 
 Model: `ready` = the team has a physics-based AI model (the axial compressors, which open in the machine view, and the centrifugal pumps, whose model comes next), `dev` = in progress, `planned` = placeholder.
 State (coloured dot): green normal, amber warning, red alarm, grey offline.
+
+## Showroom (new main mode, first scene, 2026-11-24)
+
+Open http://127.0.0.1:8767/showroom.html. One machine at a time on a turntable in a grey studio ("Clay & Colour" concept).
+- **Four inks:** clay = the world and real machines; orange = things you touch; spectrum colours = only a real model answer;
+  pencil (line drawing, hatching, dashed) = a machine whose model does not exist yet. Real machines cast shadows, drawings do not.
+- **Now:** the compressor C-101 (clay, real blade 394) and a power transformer (placeholder, drawn on stroke by stroke).
+  `→ / ←` next and previous (turntables slide across the stage), `O` take it apart (compressor: casing and rotor lift,
+  the modelled row lights up; transformer: tank slides aside, windings lift off the core), `Space` stop the turntable,
+  drag to turn it, `F` full screen, `H` hide the cards. Pins tie labels to parts.
+- Right card: what the model answers (live) or the "model signature" (placeholder: inputs it would take, empty drawn instruments,
+  "Nothing on this card is a prediction"). Bottom: portfolio bar, one segment per machine kind in `js/catalog.js`.
+- No model runs yet in the showroom (the colours come with the next step: dial and rail on the machine, live answer).
+- Files: `showroom.html`, `css/showroom.css`, `js/showroom/` (`main.js` screen and transitions, `stage.js` studio and turntable,
+  `exhibits.js` clay compressor and pencil transformer), texts and brand colour in `config/showroom.json`,
+  font Funnel Display in `fonts/` (local, works offline; three.js still comes from the CDN).
+- The plant page now opens on the dashboard with `index.html?view=dashboard` (the showroom's Dashboard link).

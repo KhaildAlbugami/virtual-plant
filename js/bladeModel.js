@@ -180,3 +180,12 @@ class BladeModel {
 }
 
 export const GRID = { NK, NI, NJ, NF, PLANE };
+
+/** Blade shapes only, without the network (2 MB instead of 18 MB): the showroom draws the real blades before any model runs. */
+export async function loadBladeShapes() {
+  const [meta, bin] = await Promise.all([
+    fetch(BASE + 'blades.json').then((r) => r.json()),
+    fetch(BASE + 'blades.bin').then((r) => r.arrayBuffer()),
+  ]);
+  return meta.blades.map((b) => ({ ...b, coordsArr: view(bin, b.coords), wallArr: view(bin, b.wall) }));
+}

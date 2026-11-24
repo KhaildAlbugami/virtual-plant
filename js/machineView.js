@@ -443,7 +443,7 @@ export function createMachineView({ onClose }) {
 
 // ---------------------------------------------------------------- blade shape from the data
 // The blade sits between grid lines 31 and 32 of the passage grid, over the columns marked as wall.
-function bladeLoop(b) {
+export function bladeLoop(b) {
   const C = b.coordsArr, W = b.wallArr;
   const cols = [];
   for (let i = 0; i < NI; i++) if (W[i * NJ + 31]) cols.push(i);
@@ -458,7 +458,7 @@ function bladeLoop(b) {
 }
 
 // ---------------------------------------------------------------- the compressor (illustration)
-function buildCompressor(loop, b) {
+export function buildCompressor(loop, b) {
   const group = new THREE.Group();
   const mats = [];
   const mk = (color, metalness, roughness, extra = {}) => {

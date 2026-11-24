@@ -64,3 +64,12 @@ a live virtual copy of a real plant where each machine shows its real readings a
 - Live readings from one real machine first, then more.
 - Models fed with live readings to predict what happens next.
 - The assistant becomes real: answers by running the models and always says which model and inputs it used.
+
+### Showroom redesign (2026-11-24)
+- Concept chosen: **Clay & Colour** (product-launch studio, one machine at a time), mixed with a wall-to-wall scan plane,
+  pencil drawings for placeholders, a day scrubber on the dashboard and one continuous camera between modes.
+  Rule "colour is earned": only a real model answer is in colour. No comparison with simulations anywhere.
+- Build order: (1) first scene: studio, clay compressor, pencil transformer, next/previous, take apart (done 2026-11-24);
+  (2) dial at the intake + pressure rail on the machine, real model answer, instruments (loss gauge, exit-angle arrow,
+  exit-Mach bar, shock marker); (3) story engine (keyboard scenes, presenter notes); (4) more placeholders;
+  (5) plant <-> showroom flight; (6) new dashboard (fleet what-if, operating map, day scenario); (7) offline copy, sound, dark studio.
