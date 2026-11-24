@@ -246,3 +246,99 @@ export function transformerExhibit() {
     dispose() { parts.forEach((p) => p.dispose()); fp.geometry.dispose(); fp.material.dispose(); },
   };
 }
+
+// ---------------------------------------------------------------- any machine, from its plant shape (placeholders)
+/** Draws any machine shape from equipment.js in pencil on the turntable. Moving parts keep moving (a pumpjack runs its
+ *  stroke, fans turn). "Take it apart" spreads the machine's parts outwards and upwards like an exploded drawing.
+ *  half = true: model in development (clay-tinted paper, still no colour). */
+export function pencilExhibit(build, params = {}, { half = false, plantScale = 1 } = {}) {
+  const group = new THREE.Group();
+  const obj = build(params);
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const s = Math.min(10.5 / Math.max(size.x, size.z, 0.1), 7.2 / Math.max(size.y, 0.1));
+  const holder = new THREE.Group();
+  holder.scale.setScalar(s);
+  obj.position.set(-c.x, -box.min.y, -c.z);
+  holder.add(obj);
+  group.add(holder);
+  holder.updateMatrixWorld(true);
+
+  // moving parts
+  const anims = [];
+  obj.traverse((o) => { if (o.userData.animate) anims.push(o.userData.animate); });
+  const animated = (o) => { for (let p = o; p && p !== obj; p = p.parent) if (p.userData.animate) return true; return false; };
+
+  // ink: parts are drawn bottom to top in 7 bands; each band shares its materials
+  const meshes = [];
+  obj.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const BANDS = 7, bands = [];
+  const outWidth = 0.035 / s;
+  for (let b = 0; b < BANDS; b++) {
+    const fillMat = new THREE.MeshBasicMaterial({ color: half ? 0xe7e3dc : PENCIL.paper, transparent: true, opacity: 0, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, fog: false, toneMapped: false });
+    const lineMat = new THREE.LineBasicMaterial({ color: PENCIL.ink, transparent: true, opacity: 0, fog: false, toneMapped: false });
+    const outMat = new THREE.MeshBasicMaterial({ color: PENCIL.ink, side: THREE.BackSide, transparent: true, opacity: 0, fog: false, toneMapped: false, depthWrite: false });
+    outMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normal * ${outWidth.toFixed(4)};`); };
+    bands.push({ fillMat, lineMat, outMat, edges: [] });
+  }
+  const wp = new THREE.Vector3();
+  const disposables = [];
+  for (const o of meshes) {
+    if (o.material.transparent) { o.visible = false; continue; }        // smoke and steam: a drawing has none
+    o.getWorldPosition(wp);
+    const band = bands[Math.min(BANDS - 1, Math.floor((Math.max(0, wp.y) / (size.y * s + 1e-6)) * BANDS))];
+    o.material = band.fillMat;
+    const edges = new THREE.EdgesGeometry(o.geometry, 30);
+    const lines = new THREE.LineSegments(edges, band.lineMat);
+    const outline = new THREE.Mesh(o.geometry, band.outMat);
+    o.add(lines, outline);
+    band.edges.push(edges);
+    disposables.push(edges, o.geometry);
+  }
+
+  // exploded view: the machine's top-level parts move away from its centre (outwards and upwards)
+  const spread = [];
+  const centre = new THREE.Vector3(0, size.y * s * 0.45, 0);
+  const R = Math.max(size.x, size.z) * s * 0.5;
+  obj.children.forEach((ch) => {
+    if (animated(ch)) return;
+    const cb = new THREE.Box3().setFromObject(ch);
+    if (cb.isEmpty()) return;
+    const cc = cb.getCenter(new THREE.Vector3());
+    const d = cc.clone().sub(centre);
+    const out = new THREE.Vector3(d.x, 0, d.z).multiplyScalar(0.55).add(new THREE.Vector3(0, Math.max(0, cc.y / (size.y * s)) * size.y * s * 0.55 + 0.15 * R, 0));
+    // world offset -> the part's parent space
+    const p0 = ch.parent.worldToLocal(cc.clone()), p1 = ch.parent.worldToLocal(cc.clone().add(out));
+    spread.push({ o: ch, base: ch.position.clone(), off: p1.sub(p0) });
+  });
+
+  let e = 0, drawT = 0;
+  const H = size.y * s;
+  return {
+    group, height: H, openHeight: H * 1.55, plantScale: plantScale / s, plantYaw: 0, pencil: true,
+    pins: [],
+    pinShow: () => 0,
+    setOpen(v) { e = v; },
+    enter() { drawT = 0; },
+    update(t, dt) {
+      drawT += dt;
+      bands.forEach((b, i) => {
+        const u = Math.max(0, Math.min(1, (drawT - 0.1 - i * 0.14) / 0.5));
+        for (const ed of b.edges) { const n = Math.floor((ed.attributes.position.count * u) / 2) * 2; ed.setDrawRange(0, n); }
+        const f = Math.max(0, Math.min(1, (drawT - 0.35 - i * 0.14) / 0.5));
+        b.lineMat.opacity = u > 0 ? 1 : 0;
+        b.fillMat.opacity = 0.94 * f;
+        b.outMat.opacity = f;
+      });
+      const k = e <= 0 ? 0 : e >= 1 ? 1 : e * e * (3 - 2 * e);
+      for (const p of spread) p.o.position.copy(p.base).addScaledVector(p.off, k);
+      for (const a of anims) a(t, dt);
+    },
+    dispose() {
+      disposables.forEach((g) => g.dispose());
+      bands.forEach((b) => { b.fillMat.dispose(); b.lineMat.dispose(); b.outMat.dispose(); });
+    },
+  };
+}

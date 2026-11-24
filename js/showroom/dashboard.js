@@ -13,7 +13,7 @@ function colour(t) {
 }
 const LOSS_MAX = 0.12;                                   // gauge scale: 0-12 % energy lost
 
-export function createDashboard({ el, cfg, site, data, devices }) {
+export function createDashboard({ el, cfg, site, data, devices, onOpen = () => {} }) {
   const comps = devices
     .filter((d) => data.blades.some((b) => b.machine === d.id))
     .map((d) => ({ d, b: data.blades.find((b) => b.machine === d.id), shown: { loss: 0, mach: 0, angle: 0, shock: 0 } }));
@@ -55,7 +55,8 @@ export function createDashboard({ el, cfg, site, data, devices }) {
       <article class="card c-port rise" style="--i:1">
         <h3>Portfolio</h3>
         <div class="big"><b>${cfg.kindsList.filter((k) => k.st === 'live').length}</b><span>kinds of machine already have a live model</span></div>
-        <div class="bar">${cfg.kindsList.map((k) => `<span class="seg-${k.st}" title="${esc(k.name)}"></span>`).join('')}</div>
+        <div class="bar">${cfg.kindsList.map((k) => `<button class="seg-${k.st}" data-kind="${k.key}" title="${esc(k.name)}" aria-label="${esc(k.name)}"></button>`).join('')}</div>
+        <p class="hint">Click a segment to open that machine in the showroom.</p>
         <ul class="legend">
           <li><i class="seg-live"></i>Live model<b>${cfg.kindsList.filter((k) => k.st === 'live').length}</b></li>
           <li><i class="seg-dev"></i>In development<b>${cfg.kindsList.filter((k) => k.st === 'dev').length}</b></li>
@@ -82,7 +83,7 @@ export function createDashboard({ el, cfg, site, data, devices }) {
           <span class="chip coming"><i></i>Model coming</span></div>
         <div class="next-grid">${kindsHere.filter((k) => st(k) !== 'live').map((k) => {
           const sig = cfg.signatures[k] || {};
-          return `<div class="nx ${st(k)}"><span class="nx-k">${st(k) === 'dev' ? 'In development' : 'Coming'}</span><b>${esc(cfg.kinds[k]?.name || k)}</b>${sig.question ? `<p>${esc(sig.question)}</p>` : ''}</div>`;
+          return `<button class="nx ${st(k)}" data-kind="${k}"><span class="nx-k">${st(k) === 'dev' ? 'In development' : 'Coming'}</span><b>${esc(cfg.kinds[k]?.name || k)}</b>${sig.question ? `<p>${esc(sig.question)}</p>` : ''}<span class="nx-go">See it in the showroom →</span></button>`;
         }).join('')}</div>
       </article>
     </div>
@@ -110,6 +111,9 @@ export function createDashboard({ el, cfg, site, data, devices }) {
       <div class="mach-l"><span>0</span><span>speed of sound</span></div>
       <div class="t-row"><span>Shock sits at</span><b class="v-shock">–</b></div>
       <div class="chord"><span class="blade"></span><span class="mark"></span></div>
+      <div class="curve-h"><span>Energy lost if the air arrives differently</span></div>
+      <div class="curve-w"><svg class="curve" viewBox="0 0 200 56" preserveAspectRatio="none"><line class="c-mid" x1="100" y1="2" x2="100" y2="54"/><path class="c-area"/><path class="c-line"/></svg><i class="c-dot"></i></div>
+      <div class="curve-l"><span>Steeper</span><span>design</span><span>Flatter</span></div>
       <div class="t-trust"></div>
     </div>`;
   }
@@ -181,7 +185,9 @@ export function createDashboard({ el, cfg, site, data, devices }) {
     if (!mapGeom) return;
     const { c, X, Y, dpr, best } = mapGeom;
     const a = angleOf(c), p = pressOf(c);
-    ui.innerHTML = `<span class="star" style="left:${X(best.ang) / dpr}px;top:${Y(best.pr) / dpr}px">★</span>
+    const sx = Math.min(Math.max(X(best.ang) / dpr, mapGeom.pad.l / dpr + 9), (mapGeom.pad.l + mapGeom.W) / dpr - 9);
+    const sy = Math.min(Math.max(Y(best.pr) / dpr, mapGeom.pad.t / dpr + 9), (mapGeom.pad.t + mapGeom.H) / dpr - 9);
+    ui.innerHTML = `<span class="star" style="left:${sx}px;top:${sy}px">★</span>
       <span class="ring" style="left:${X(a) / dpr}px;top:${Y(p) / dpr}px"><em>${a.toFixed(1)}° · ${(p / 1000).toFixed(0)} kPa</em></span>`;
   }
   let dragging = false;
@@ -198,6 +204,23 @@ export function createDashboard({ el, cfg, site, data, devices }) {
   cv.addEventListener('pointerdown', (e) => { dragging = true; cv.setPointerCapture(e.pointerId); mapTo(e); });
   cv.addEventListener('pointermove', (e) => dragging && mapTo(e));
   cv.addEventListener('pointerup', () => (dragging = false));
+  el.querySelectorAll('[data-kind]').forEach((b) => (b.onclick = () => onOpen(b.dataset.kind)));
+
+  // loss across the arrival angle (-6..+6 degrees from the blade's design angle) at the current pressure: real answers
+  function drawCurve(c, t) {
+    const pts = [];
+    for (let k = 0; k <= 24; k++) {
+      const inc = -6 + k * 0.5;
+      const v = Math.max(0, data.performance(c.b, c.b.bladeInletAngle + inc, pressOf(c)).pressure_loss);
+      pts.push([(k / 24) * 200, 52 - Math.min(1, v / LOSS_MAX) * 48]);
+    }
+    const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
+    t.querySelector('.c-line').setAttribute('d', line);
+    t.querySelector('.c-area').setAttribute('d', `${line}L200 56L0 56Z`);
+    const x = ((state.inc + 6) / 12) * 200, y = 52 - Math.min(1, Math.max(0, c.perf.pressure_loss) / LOSS_MAX) * 48;
+    t.querySelector('.c-mid').setAttribute('x1', x); t.querySelector('.c-mid').setAttribute('x2', x);
+    t.style.setProperty('--cx', `${(x / 200) * 100}%`); t.style.setProperty('--cy', `${(y / 56) * 100}%`);
+  }
 
   // ---------------------------------------------------------------- answers
   let order = comps.map((c) => c.d.id);
@@ -216,6 +239,7 @@ export function createDashboard({ el, cfg, site, data, devices }) {
       const t = el.querySelector(`.tile[data-id="${c.d.id}"]`);
       t.querySelector('.t-trust').innerHTML = c.warn.length ? `<span class="tw">${c.warn.length} note${c.warn.length > 1 ? 's' : ''} · see trust card</span>` : '<span class="tok">Inside what it learned</span>';
       t.querySelector('.v-angle').textContent = `${c.perf.outlet_flow_angle_deg.toFixed(1)}°`;
+      drawCurve(c, t);
       t.querySelector('.arrow').style.transform = `rotate(${(-c.perf.outlet_flow_angle_deg).toFixed(1)}deg)`;
     }
     $('#trust', el).innerHTML = trust.join('');

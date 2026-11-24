@@ -7,7 +7,8 @@
 
 import * as THREE from 'three';
 import { createStage, makePlinth } from './stage.js';
-import { compressorExhibit, transformerExhibit } from './exhibits.js';
+import { compressorExhibit, transformerExhibit, pencilExhibit } from './exhibits.js';
+import { BUILDERS } from '../equipment.js';
 import { createPlant, BASE } from './plant.js';
 import { createDashboard } from './dashboard.js';
 import { loadBladeData } from '../bladeModel.js';
@@ -49,10 +50,26 @@ const SITE = SITES[cfg.site] || SITES.industrial;
 const data = await loadBladeData();
 
 const statusOf = (key) => cfg.portfolio.override[key] || (TYPES[key]?.model === 'ready' ? 'live' : TYPES[key]?.model === 'dev' ? 'dev' : 'coming');
-const kinds = Object.entries(TYPES).map(([key, t]) => ({ key, name: t.name, st: statusOf(key) }))
-  .sort((a, b) => ['live', 'dev', 'coming'].indexOf(a.st) - ['live', 'dev', 'coming'].indexOf(b.st));
+// order of the portfolio (and of the showroom): live, in development, coming; machines on this site first
+const onSite = [...new Set(SITE.groups.flatMap((g) => g.devices.map((d) => d.type)))];
+const rank = (key) => ['live', 'dev', 'coming'].indexOf(statusOf(key)) * 1000 + (onSite.includes(key) ? onSite.indexOf(key) : 500 + Object.keys(TYPES).indexOf(key));
+const kinds = Object.entries(TYPES).map(([key, t]) => ({ key, name: t.name, st: statusOf(key) })).sort((a, b) => rank(a.key) - rank(b.key));
 cfg.kinds = TYPES; cfg.kindsList = kinds;
 const count = (s) => kinds.filter((k) => k.st === s).length;
+
+/** A machine of this kind: on this site if there is one, otherwise on another sample site (shown, but not in this plant). */
+function findDevice(kind) {
+  const here = SITE.groups.flatMap((g) => g.devices.map((d) => ({ d, g }))).find((x) => x.d.type === kind);
+  if (here) return null;                                        // resolved from the plant model once it exists
+  for (const s of Object.values(SITES)) {
+    if (s === SITE) continue;
+    for (const g of s.groups) for (const d of g.devices) if (d.type === kind) {
+      return { id: d.id, kind, name: d.name, type: TYPES[kind], group: { name: `${s.name} · ${g.name}` }, local: null, rot: 0, elsewhere: s.name };
+    }
+  }
+  return { id: '', kind, name: TYPES[kind].name, type: TYPES[kind], group: { name: 'Not on the sample sites yet' }, local: null, rot: 0, elsewhere: true };
+}
+const splitName = (n) => { const w = n.split(' '); const h = Math.ceil(w.length / 2); return [w.slice(0, h).join(' '), w.slice(h).join(' ')].filter(Boolean); };
 
 // ---------------------------------------------------------------- scene
 const stage = createStage($('#stage'));
@@ -60,24 +77,52 @@ const { camera } = stage;
 const plant = createPlant(SITE);
 stage.scene.add(plant.root);
 plant.setFocus(new THREE.Vector3()); plant.setGrow(0);
-const dash = createDashboard({ el: $('#dash'), cfg, site: SITE, data, devices: plant.devices });
+plant.markLive(plant.devices.filter((d) => statusOf(d.kind) === 'live'));
+const dash = createDashboard({ el: $('#dash'), cfg, site: SITE, data, devices: plant.devices, onOpen: (kind) => openKind(kind) });
 
-// exhibits: one slot per template in the config; a slot is rebuilt when another machine of its kind is opened
-const slots = cfg.exhibits.map((tpl) => ({ tpl, ex: null, dev: null, item: null, plinth: null }));
-const slotForKind = (kind) => slots.find((s) => (s.tpl.kinds || [s.tpl.kind]).includes(kind));
-function fill(tpl, dev) {
+// exhibits: one slot per KIND of machine (the whole portfolio). The compressor and the transformer have their own
+// exhibits (config "exhibits"); every other kind is drawn in pencil from its plant shape, with its plan from "signatures".
+function genericTemplate(kind) {
+  const t = TYPES[kind], st = statusOf(kind), sig = cfg.signatures[kind] || {};
+  const takes = sig.takes || ['To be agreed with the team'];
+  const gives = (sig.gives || (t.metrics || []).slice(0, 2).map(([l, u]) => [l, u])).map(([l, u]) => ['', l, u]);
+  while (gives.length < 2) gives.push(['', 'To be agreed', '']);
+  return {
+    kind, kinds: [kind], status: st === 'dev' ? 'dev' : 'coming', generic: true,
+    title: splitName(t.name), area: '{area}',
+    lead: `${t.description} ${st === 'dev' ? 'Its model is being built by the team.' : 'The machine can be explored; its model is not built yet.'}`,
+    facts: [[String(takes.length), 'inputs it would take'], [String(gives.length), 'answers it would give'], ['0', 'predictions so far']],
+    tag: st === 'dev' ? 'In development · no answers shown until it is ready' : 'Placeholder · drawn, not computed',
+    question: sig.question || `What will the ${t.name.toLowerCase()} do when conditions change?`,
+    takes, gives, open: 'Take it apart', close: 'Put it back', pins: {},
+  };
+}
+const slots = kinds.map((k) => {
+  const tpl = cfg.exhibits.find((e) => (e.kinds || [e.kind]).includes(k.key)) || genericTemplate(k.key);
+  return { kind: k.key, tpl, ex: null, dev: null, item: null, plinth: null };
+});
+const slotForKind = (kind) => slots.find((s) => s.kind === kind);
+const deviceFor = (kind) => plant.devices.find((d) => d.kind === kind) || findDevice(kind);
+function fill(slot, dev) {
+  const tpl = slot.tpl;
   const b = data.blades.find((x) => x.machine === dev?.id);
   const sub = (s) => String(s).replace('{area}', dev?.group.name || '').replace('{blade}', b?.blade ?? '');
-  return { ...tpl, id: dev?.id || tpl.id, area: sub(tpl.area), tag: sub(tpl.tag), kind: dev?.kind || tpl.kind };
+  return { ...tpl, id: dev?.id || '', area: sub(tpl.area), tag: sub(tpl.tag), kind: slot.kind,
+    title: tpl.kind === slot.kind ? tpl.title : splitName(TYPES[slot.kind].name) };
 }
-function build(slot, dev = slot.dev || plant.byId.get(slot.tpl.id)) {
+function build(slot, dev = slot.dev || deviceFor(slot.kind)) {
   if (slot.item && slot.dev === dev) return slot;
   if (slot.item) { slot.plinth.group.removeFromParent(); slot.item.dispose(); }
   slot.dev = dev;
-  slot.ex = fill(slot.tpl, dev);
-  slot.item = slot.tpl.kind === 'airCompressor'
-    ? compressorExhibit(data.blades.find((b) => b.machine === slot.ex.id) || data.blades[0])
-    : transformerExhibit();
+  slot.ex = fill(slot, dev);
+  const t = TYPES[slot.kind];
+  if (slot.tpl.kind === 'airCompressor') slot.item = compressorExhibit(data.blades.find((b) => b.machine === slot.ex.id) || data.blades[0]);
+  else if (slot.tpl.kind === 'powerTransformer') slot.item = transformerExhibit();
+  else {
+    const params = { ...(t.params || {}), ...(dev?.def?.params && slot.kind !== 'overheadLine' ? dev.def.params : {}), ...(cfg.showParams?.[slot.kind] || {}) };
+    slot.item = pencilExhibit(BUILDERS[t.builder] || BUILDERS.placeholder, params,
+      { half: statusOf(slot.kind) === 'dev', plantScale: params.scale || (t.builder === 'pump' ? 1.4 : 1) });
+  }
   slot.plinth = makePlinth();
   slot.plinth.spin.add(slot.item.group);
   slot.plinth.group.visible = false;
@@ -159,7 +204,7 @@ function cardHTML(ex) {
     </div>`;
   }
   return `<div class="card pencil">
-      <span class="chip coming rise" style="--i:1"><i></i>Model coming</span>
+      <span class="chip coming rise" style="--i:1"><i></i>${ex.status === 'dev' ? 'Model in development' : 'Model coming'}</span>
       <p class="q rise" style="--i:2">${esc(ex.question)}</p>
       <h4 class="rise" style="--i:3">Would take</h4>
       <ul class="would rise" style="--i:3">${ex.takes.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
@@ -257,7 +302,8 @@ function renderBottom() {
       <span class="k"><i class="seg-live"></i>${count('live')} with a live model</span>
       <span class="k"><i class="seg-dev"></i>${count('dev')} in development</span>
       <span class="k"><i class="seg-coming"></i>${count('coming')} coming</span></div>
-    <div class="bar">${kinds.map((k) => `<span class="seg-${k.st}${k.key === here ? ' here' : ''}" title="${esc(k.name)}"></span>`).join('')}</div>`;
+    <div class="bar">${kinds.map((k) => `<button class="seg-${k.st}${k.key === here ? ' here' : ''}" data-kind="${k.key}" title="${esc(k.name)}" aria-label="${esc(k.name)}"></button>`).join('')}</div>`;
+  document.querySelectorAll('#portfolio [data-kind]').forEach((b) => (b.onclick = () => openKind(b.dataset.kind)));
   const nx = slots[(state.i + 1) % slots.length];
   $('#nextLabel').innerHTML = `Next<b>${esc((nx.ex || nx.tpl).title.join(' '))}</b>`;
 }
@@ -320,10 +366,13 @@ function updatePins() {
 const screenOf = (obj) => { obj.getWorldPosition(v3).project(camera); return { x: ((v3.x + 1) / 2) * innerWidth, y: ((1 - v3.y) / 2) * innerHeight }; };
 
 // ---------------------------------------------------------------- showroom: next / previous, take apart
-async function go(dir) {
-  if (state.busy || state.mode !== 'showroom') return;
+const go = (dir) => goTo((state.i + dir + slots.length) % slots.length, dir);
+/** Slide to any machine kind: the turntables move left or right, the closer way round. */
+async function goTo(index, dir) {
+  if (state.busy || state.mode !== 'showroom' || index === state.i) return;
+  if (!dir) { const d = (index - state.i + slots.length) % slots.length; dir = d <= slots.length / 2 ? 1 : -1; }
   state.busy = true;
-  const from = slots[state.i], to = build(slots[(state.i + dir + slots.length) % slots.length]);
+  const from = slots[state.i], to = build(slots[index]);
   const side = sideways().multiplyScalar(30);
   hideCards();
   if (state.openTarget) { state.openTarget = 0; await tween(0.7, (k) => (state.open = 1 - k)); }
@@ -334,7 +383,7 @@ async function go(dir) {
   const c0 = { ...cam }, f1 = frame(to.item, 0);
   const leave = tween(0.75, (k) => from.plinth.group.position.copy(side).multiplyScalar(dir * k), easeIn);
   await wait(320);
-  state.i = (state.i + dir + slots.length) % slots.length;
+  state.i = index;
   const arrive = tween(1.25, (k) => {
     to.plinth.group.position.copy(side).multiplyScalar(-dir * (1 - k));
     cam.ty = lerp(c0.ty, f1.ty, k); cam.dist = lerp(c0.dist, f1.dist, k);
@@ -377,18 +426,22 @@ async function showroomToPlant(stay = true) {
   const s = slots[state.i], dev = s.dev;
   hideCards(); $('#pins').innerHTML = ''; pins = [];
   if (state.openTarget) { state.openTarget = 0; await tween(0.6, (k) => (state.open = 1 - k)); }
-  plant.root.position.set(-dev.local.x, 0, -dev.local.z);     // the plant is placed so this machine stands on the turntable
-  plant.setFocus(dev.local);
-  dev.wrap.visible = false;
-  const spin0 = state.spinAngle, spin1 = nearestAngle(dev.rot + s.item.plantYaw, spin0);
-  const c0 = { ...cam }, yLand = dev.local.y - s.plinth.top;
+  // the plant is placed so this machine stands on the turntable; a machine that is not on this site just fades away
+  const here = !!dev?.local;
+  const at = here ? dev.local : new THREE.Vector3(0, BASE, 0);
+  plant.root.position.set(-at.x, 0, -at.z);
+  plant.setFocus(at);
+  if (here) dev.wrap.visible = false;
+  const spin0 = state.spinAngle, spin1 = here ? nearestAngle(dev.rot + s.item.plantYaw, spin0) : spin0;
+  const c0 = { ...cam }, yLand = at.y - s.plinth.top;
+  const endScale = here ? s.item.plantScale : 0.001;
   state.vel = 0;
   setModeUI('plant');
   let wide = false;
   await tween(3.0, (k) => {
     const a = smooth(k / 0.45), b = smooth((k - 0.15) / 0.85);
     state.spinAngle = lerp(spin0, spin1, a);
-    s.item.group.scale.setScalar(lerp(1, s.item.plantScale, a));
+    s.item.group.scale.setScalar(lerp(1, endScale, a));
     s.item.group.position.y = lerp(0, yLand, a);
     s.plinth.setFade(1 - smooth(k / 0.35));
     plant.setGrow(smooth((k - 0.12) / 0.8));
@@ -399,7 +452,7 @@ async function showroomToPlant(stay = true) {
     stage.setFog(logLerp(46, 700, b), logLerp(120, 2200, b));
     if (!wide && k > 0.3) { stage.setShadowSpan(190); wide = true; }
   }, (x) => x);
-  dev.wrap.visible = true;
+  if (here) dev.wrap.visible = true;
   s.plinth.group.visible = false;
   resetExhibit(s);
   state.selected = null;
@@ -413,21 +466,25 @@ async function plantToShowroom(dev) {
   if (!slot) return;
   hideCards(); $('#pins').innerHTML = ''; pins = []; setHover(null);
   document.body.classList.remove('guides');
-  // move everything so the machine sits at the centre of the studio (invisible: camera and plant move together)
-  const wx = plant.root.position.x + dev.local.x, wz = plant.root.position.z + dev.local.z;
+  // move everything so the machine sits at the centre of the studio (invisible: camera and plant move together).
+  // A machine that is not on this site rises at the centre of the plant instead.
+  const here = !!dev.local;
+  const at = here ? dev.local : new THREE.Vector3(-plant.root.position.x, BASE, -plant.root.position.z);
+  const wx = plant.root.position.x + at.x, wz = plant.root.position.z + at.z;
   plant.root.position.x -= wx; plant.root.position.z -= wz; cam.tx -= wx; cam.tz -= wz;
-  plant.setFocus(dev.local);
+  plant.setFocus(at);
   // the exhibit takes the machine's place at plant size, then grows into the showroom
   slots.forEach((s) => s.plinth && (s.plinth.group.visible = false));
   build(slot, dev);
   state.i = slots.indexOf(slot);
   resetExhibit(slot);
-  const yLand = dev.local.y - slot.plinth.top;
+  const yLand = at.y - slot.plinth.top;
   state.spinAngle = dev.rot + slot.item.plantYaw;
-  slot.item.group.scale.setScalar(slot.item.plantScale); slot.item.group.position.y = yLand;
+  const startScale = here ? slot.item.plantScale : 0.001;
+  slot.item.group.scale.setScalar(startScale); slot.item.group.position.y = yLand;
   slot.plinth.setFade(0); slot.plinth.group.visible = true;
   slot.item.setOpen(0); slot.item.enter();
-  dev.wrap.visible = false;
+  if (here) dev.wrap.visible = false;
   state.open = 0; state.openTarget = 0;
   const c0 = { ...cam }, f = frame(slot.item, 0);
   let near = false;
@@ -438,12 +495,12 @@ async function plantToShowroom(dev) {
     cam.tx = lerp(c0.tx, 0, b); cam.tz = lerp(c0.tz, 0, b); cam.ty = lerp(c0.ty, f.ty, b);
     cam.dist = logLerp(c0.dist, f.dist, b); cam.el = lerp(c0.el, 0.24, b);
     stage.setFog(logLerp(700, 46, b), logLerp(2200, 120, b));
-    slot.item.group.scale.setScalar(lerp(slot.item.plantScale, 1, a));
+    slot.item.group.scale.setScalar(lerp(startScale, 1, a));
     slot.item.group.position.y = lerp(yLand, 0, a);
     slot.plinth.setFade(smooth((k - 0.55) / 0.4));
     if (!near && k > 0.6) { stage.setShadowSpan(12); near = true; }
   }, (x) => x);
-  dev.wrap.visible = true;
+  if (here) dev.wrap.visible = true;
   plant.setGrow(0);
   resetExhibit(slot);
   showShowroomCards();
@@ -490,6 +547,7 @@ const toShowroom = (dev) => setMode('showroom', dev);
 function setHover(d) {
   if (state.hover === d) return;
   state.hover = d;
+  plant.setHover(state.mode === 'plant' ? d : null);
   document.body.classList.toggle('pointing', !!d);
   const pop = $('#pop');
   if (!d || state.mode !== 'plant') { pop.classList.remove('show'); return; }
@@ -513,6 +571,13 @@ function clickDevice(d) {
   if (state.mode !== 'plant' || state.busy) return;
   if (slotForKind(d.kind)) toShowroom(d);
   else selectDevice(d);
+}
+/** Open a kind of machine in the showroom from anywhere (portfolio bar, dashboard tiles). */
+function openKind(kind) {
+  const slot = slotForKind(kind);
+  if (!slot || state.busy) return;
+  if (state.mode === 'showroom') goTo(slots.indexOf(slot));
+  else setMode('showroom', slot.dev && slot.dev.kind === kind ? slot.dev : deviceFor(kind));
 }
 
 // ---------------------------------------------------------------- input
@@ -621,4 +686,4 @@ tween(2.4, (k) => {
 await wait(900);
 showShowroomCards(true);
 
-window.__showroom = { state, slots, cam, stage, plant, dash, go, toggleOpen, setMode };
+window.__showroom = { state, slots, cam, stage, plant, dash, go, goTo, openKind, toggleOpen, setMode };

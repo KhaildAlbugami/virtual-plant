@@ -121,3 +121,18 @@ The showroom no longer links to the old plant page. It has three modes in one co
   All numbers = the team's scalar model, precomputed per blade (`blades.bin`); nothing is a sensor reading.
 - Files: `js/showroom/plant.js` (clay site from `js/sites.js` layout + `equipment.js` shapes recoloured), `js/showroom/dashboard.js`,
   `css/showroom-modes.css`; questions for future models in `config/showroom.json` → `signatures`.
+
+### Showroom: every machine kind (2026-11-24, third step)
+- The showroom has one turntable per kind of machine: all 36 kinds in `js/catalog.js` (live first, then in development, then coming;
+  machines on this site first). `→ / ←` step through them; click any segment of the portfolio bar (showroom and dashboard) or a
+  "models coming" tile to slide or fly straight to it.
+- The compressor and the transformer keep their own exhibits. Every other kind is drawn in pencil from its plant shape
+  (`pencilExhibit` in `js/showroom/exhibits.js`): drawn on band by band from the bottom, moving parts keep moving (pumpjack, fans,
+  crane), "Take it apart" spreads its parts like an exploded drawing. The pump (model in development) is drawn on clay-tinted paper.
+- Its card is the model's plan: question, inputs it would take, empty drawn instruments for what it would give
+  (`config/showroom.json` -> `signatures`, written for all 34 placeholder kinds; plans, not results).
+- Kinds that are only on the oil & gas site (for example the gas compressor, blade 383) say so; zooming out to the plant they fade
+  away instead of landing.
+- Plant: a colour ring pulses under machines with a live model; an orange ring follows the pointer; clicking any machine opens it.
+- Dashboard: each compressor tile has a curve of energy lost across arrival angles (-6 to +6 degrees from its design angle) at the
+  current pressure, with the current setting marked; the map's lowest-loss star stays inside the map.

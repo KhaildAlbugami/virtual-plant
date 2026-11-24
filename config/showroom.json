@@ -126,51 +126,633 @@
     }
   ],
   "signatures": {
-    "about": "The question a future model will answer, shown on placeholder cards. Plans, not results.",
-    "pump": {
-      "question": "How much head and efficiency does the pump give at this flow, and is it close to cavitating?"
+    "about": "Plans, not results: the question a future model will answer, what it would take in and what it would give back. Shown on placeholder cards in pencil.",
+    "overheadLine": {
+      "question": "How far do the conductors sag at full load on a hot, still day?",
+      "takes": [
+        "Power flow",
+        "Air temperature",
+        "Wind speed"
+      ],
+      "gives": [
+        [
+          "Conductor temperature",
+          "°C"
+        ],
+        [
+          "Lowest point above ground",
+          "m"
+        ]
+      ]
+    },
+    "switchBay": {
+      "question": "How hot do the breaker contacts run at peak load?",
+      "takes": [
+        "Current",
+        "Air temperature",
+        "Switching count"
+      ],
+      "gives": [
+        [
+          "Contact temperature",
+          "°C"
+        ],
+        [
+          "Wear left",
+          "% of life"
+        ]
+      ]
     },
     "powerTransformer": {
-      "question": "How hot do the windings get at 120% load on a 45 °C day?"
-    },
-    "dryTransformer": {
-      "question": "How much load can it carry before the coils run too hot?"
-    },
-    "coolingTower": {
-      "question": "How cold will the water leave on a humid summer afternoon?"
-    },
-    "chiller": {
-      "question": "How much cooling does it give per kW of power at part load?"
-    },
-    "batteryRack": {
-      "question": "How long will the batteries hold the plant if the grid drops now?"
-    },
-    "bess": {
-      "question": "How warm do the cells get during a full-power discharge?"
-    },
-    "dieselGen": {
-      "question": "How quickly can it take the full load after a start?"
-    },
-    "airReceiver": {
-      "question": "How long does the tank hold pressure if a compressor trips?"
-    },
-    "airDryer": {
-      "question": "When does the drying bed need switching at today's humidity?"
-    },
-    "overheadLine": {
-      "question": "How far do the conductors sag at full load on a hot day?"
+      "question": "How hot do the windings get at 120% load on a 45 °C day?",
+      "takes": [
+        "Load",
+        "Ambient temperature",
+        "Cooling mode"
+      ],
+      "gives": [
+        [
+          "Winding hot-spot",
+          "°C"
+        ],
+        [
+          "Insulation ageing",
+          "× normal rate"
+        ]
+      ]
     },
     "switchgear": {
-      "question": "Which panel runs hottest at peak load?"
+      "question": "Which panel runs hottest at peak load?",
+      "takes": [
+        "Feeder loads",
+        "Room temperature",
+        "Ventilation"
+      ],
+      "gives": [
+        [
+          "Busbar temperature",
+          "°C"
+        ],
+        [
+          "Hottest panel",
+          "panel no."
+        ]
+      ]
+    },
+    "mcc": {
+      "question": "Which motor starter is closest to its thermal limit?",
+      "takes": [
+        "Motor loads",
+        "Room temperature",
+        "Starts per hour"
+      ],
+      "gives": [
+        [
+          "Starter temperature",
+          "°C"
+        ],
+        [
+          "Thermal margin",
+          "%"
+        ]
+      ]
+    },
+    "dryTransformer": {
+      "question": "How much load can it carry before the coils run too hot?",
+      "takes": [
+        "Load",
+        "Room temperature",
+        "Fans on or off"
+      ],
+      "gives": [
+        [
+          "Coil temperature",
+          "°C"
+        ],
+        [
+          "Load limit",
+          "% of rating"
+        ]
+      ]
+    },
+    "ups": {
+      "question": "How long can the UPS carry the plant if the grid drops now?",
+      "takes": [
+        "Load",
+        "Battery charge",
+        "Battery temperature"
+      ],
+      "gives": [
+        [
+          "Backup time",
+          "min"
+        ],
+        [
+          "Efficiency",
+          "%"
+        ]
+      ]
+    },
+    "batteryRack": {
+      "question": "How long will the batteries hold the plant if the grid drops now?",
+      "takes": [
+        "Load",
+        "State of charge",
+        "Room temperature"
+      ],
+      "gives": [
+        [
+          "Backup time",
+          "min"
+        ],
+        [
+          "Hottest cell",
+          "°C"
+        ]
+      ]
+    },
+    "bess": {
+      "question": "How warm do the cells get during a full-power discharge?",
+      "takes": [
+        "Power",
+        "State of charge",
+        "Air temperature"
+      ],
+      "gives": [
+        [
+          "Hottest cell",
+          "°C"
+        ],
+        [
+          "Energy available",
+          "MWh"
+        ]
+      ]
+    },
+    "pcs": {
+      "question": "How efficient is the inverter at part load on a hot day?",
+      "takes": [
+        "Power",
+        "DC voltage",
+        "Air temperature"
+      ],
+      "gives": [
+        [
+          "Efficiency",
+          "%"
+        ],
+        [
+          "Module temperature",
+          "°C"
+        ]
+      ]
+    },
+    "dieselGen": {
+      "question": "How quickly can it take the full load after a start?",
+      "takes": [
+        "Load step",
+        "Engine temperature",
+        "Air temperature"
+      ],
+      "gives": [
+        [
+          "Voltage dip",
+          "%"
+        ],
+        [
+          "Time to steady",
+          "s"
+        ]
+      ]
+    },
+    "fuelTank": {
+      "question": "How many hours of running does the fuel left give?",
+      "takes": [
+        "Fuel level",
+        "Generator load",
+        "Fuel temperature"
+      ],
+      "gives": [
+        [
+          "Running time left",
+          "h"
+        ],
+        [
+          "Fuel used",
+          "L/h"
+        ]
+      ]
     },
     "solarCarport": {
-      "question": "How much power will the panels give this afternoon?"
+      "question": "How much power will the panels give this afternoon?",
+      "takes": [
+        "Sunlight",
+        "Panel temperature",
+        "Dust on panels"
+      ],
+      "gives": [
+        [
+          "Power",
+          "kW"
+        ],
+        [
+          "Energy today",
+          "kWh"
+        ]
+      ]
     },
-    "storageTank": {
-      "question": "How fast does the level change at today's flows?"
+    "gasTurbine": {
+      "question": "How much power and fuel at today's air temperature?",
+      "takes": [
+        "Load",
+        "Air temperature",
+        "Fuel quality"
+      ],
+      "gives": [
+        [
+          "Power",
+          "MW"
+        ],
+        [
+          "Fuel used",
+          "kg/s"
+        ]
+      ]
+    },
+    "pump": {
+      "question": "How much head and efficiency does the pump give at this flow, and is it close to cavitating?",
+      "takes": [
+        "Flow",
+        "Speed",
+        "Suction pressure"
+      ],
+      "gives": [
+        [
+          "Head",
+          "m"
+        ],
+        [
+          "Efficiency",
+          "%"
+        ]
+      ]
+    },
+    "airDryer": {
+      "question": "When does the drying bed need switching at today's humidity?",
+      "takes": [
+        "Air flow",
+        "Inlet humidity",
+        "Inlet temperature"
+      ],
+      "gives": [
+        [
+          "Dew point out",
+          "°C"
+        ],
+        [
+          "Time to switch",
+          "min"
+        ]
+      ]
+    },
+    "airReceiver": {
+      "question": "How long does the tank hold pressure if a compressor trips?",
+      "takes": [
+        "Air demand",
+        "Tank pressure",
+        "Compressors running"
+      ],
+      "gives": [
+        [
+          "Time to low pressure",
+          "s"
+        ],
+        [
+          "Pressure in 1 min",
+          "bar"
+        ]
+      ]
     },
     "waterTank": {
-      "question": "How long does the stored water last at today's use?"
+      "question": "How long does the stored water last at today's use?",
+      "takes": [
+        "Water use",
+        "Inflow",
+        "Level now"
+      ],
+      "gives": [
+        [
+          "Time to empty",
+          "h"
+        ],
+        [
+          "Level in 1 h",
+          "%"
+        ]
+      ]
+    },
+    "coolingTower": {
+      "question": "How cold will the water leave on a humid summer afternoon?",
+      "takes": [
+        "Air temperature",
+        "Humidity",
+        "Water flow"
+      ],
+      "gives": [
+        [
+          "Water out",
+          "°C"
+        ],
+        [
+          "Fan power",
+          "kW"
+        ]
+      ]
+    },
+    "chiller": {
+      "question": "How much cooling does it give per kW of power at part load?",
+      "takes": [
+        "Cooling load",
+        "Air temperature",
+        "Water set point"
+      ],
+      "gives": [
+        [
+          "Efficiency (COP)",
+          ""
+        ],
+        [
+          "Power",
+          "kW"
+        ]
+      ]
+    },
+    "controlRoom": {
+      "question": "How warm does the room get if one air conditioner stops?",
+      "takes": [
+        "Equipment heat",
+        "Outside temperature",
+        "Units running"
+      ],
+      "gives": [
+        [
+          "Room temperature",
+          "°C"
+        ],
+        [
+          "Time to limit",
+          "min"
+        ]
+      ]
+    },
+    "crane": {
+      "question": "How much do the beams bend with the heaviest lift?",
+      "takes": [
+        "Load",
+        "Trolley position",
+        "Lift speed"
+      ],
+      "gives": [
+        [
+          "Beam bending",
+          "mm"
+        ],
+        [
+          "Wheel load",
+          "kN"
+        ]
+      ]
+    },
+    "machineTool": {
+      "question": "How does the spindle heat change the part size over a shift?",
+      "takes": [
+        "Spindle speed",
+        "Cutting load",
+        "Room temperature"
+      ],
+      "gives": [
+        [
+          "Spindle growth",
+          "µm"
+        ],
+        [
+          "Spindle temperature",
+          "°C"
+        ]
+      ]
+    },
+    "wellhead": {
+      "question": "What flow does the well give at this choke opening?",
+      "takes": [
+        "Choke opening",
+        "Tubing pressure",
+        "Water share"
+      ],
+      "gives": [
+        [
+          "Oil flow",
+          "m³/d"
+        ],
+        [
+          "Gas flow",
+          "m³/d"
+        ]
+      ]
+    },
+    "pumpjack": {
+      "question": "How full is the downhole pump on each stroke?",
+      "takes": [
+        "Strokes per minute",
+        "Stroke length",
+        "Fluid level"
+      ],
+      "gives": [
+        [
+          "Pump fill",
+          "%"
+        ],
+        [
+          "Rod load",
+          "kN"
+        ]
+      ]
+    },
+    "separator": {
+      "question": "How clean is the oil leaving at today's flow?",
+      "takes": [
+        "Inflow",
+        "Pressure",
+        "Temperature"
+      ],
+      "gives": [
+        [
+          "Water left in oil",
+          "%"
+        ],
+        [
+          "Gas carried over",
+          "%"
+        ]
+      ]
+    },
+    "scrubber": {
+      "question": "How much liquid gets through with the gas at peak flow?",
+      "takes": [
+        "Gas flow",
+        "Pressure",
+        "Liquid level"
+      ],
+      "gives": [
+        [
+          "Liquid carried over",
+          "L/h"
+        ],
+        [
+          "Pressure drop",
+          "kPa"
+        ]
+      ]
+    },
+    "finFan": {
+      "question": "How cool does the gas leave on a 45 °C afternoon?",
+      "takes": [
+        "Air temperature",
+        "Gas flow",
+        "Fans running"
+      ],
+      "gives": [
+        [
+          "Gas out",
+          "°C"
+        ],
+        [
+          "Fan power",
+          "kW"
+        ]
+      ]
+    },
+    "storageTank": {
+      "question": "How fast does the level change at today's flows?",
+      "takes": [
+        "Inflow",
+        "Outflow",
+        "Level now"
+      ],
+      "gives": [
+        [
+          "Level in 1 h",
+          "m"
+        ],
+        [
+          "Time to full",
+          "h"
+        ]
+      ]
+    },
+    "sphere": {
+      "question": "How does the pressure follow the sun during the day?",
+      "takes": [
+        "Sunlight",
+        "Air temperature",
+        "Fill level"
+      ],
+      "gives": [
+        [
+          "Pressure",
+          "bar"
+        ],
+        [
+          "Margin to relief",
+          "%"
+        ]
+      ]
+    },
+    "flare": {
+      "question": "How much heat reaches the ground at full flaring?",
+      "takes": [
+        "Gas flow",
+        "Wind speed",
+        "Gas type"
+      ],
+      "gives": [
+        [
+          "Heat at ground",
+          "kW/m²"
+        ],
+        [
+          "Flame length",
+          "m"
+        ]
+      ]
+    },
+    "koDrum": {
+      "question": "How fast does the drum fill during an upset?",
+      "takes": [
+        "Gas flow",
+        "Liquid share",
+        "Level now"
+      ],
+      "gives": [
+        [
+          "Time to high level",
+          "min"
+        ],
+        [
+          "Liquid in drum",
+          "m³"
+        ]
+      ]
+    },
+    "pipeRack": {
+      "question": "Which pipes see the most stress when they heat up?",
+      "takes": [
+        "Pipe temperatures",
+        "Pressures",
+        "Support positions"
+      ],
+      "gives": [
+        [
+          "Highest stress",
+          "MPa"
+        ],
+        [
+          "Largest movement",
+          "mm"
+        ]
+      ]
+    },
+    "loadingBay": {
+      "question": "How long does a truck take to fill at today's pump rate?",
+      "takes": [
+        "Pump rate",
+        "Truck size",
+        "Product temperature"
+      ],
+      "gives": [
+        [
+          "Fill time",
+          "min"
+        ],
+        [
+          "Trucks per hour",
+          ""
+        ]
+      ]
+    }
+  },
+  "showParams": {
+    "about": "Shape settings used on the showroom turntable when the plant settings do not suit it.",
+    "overheadLine": {
+      "towers": [
+        [
+          -16,
+          0
+        ],
+        [
+          16,
+          0
+        ]
+      ]
     }
   }
 }

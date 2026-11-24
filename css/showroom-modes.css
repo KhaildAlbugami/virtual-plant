@@ -231,3 +231,30 @@ body[data-mode="plant"]::before { opacity: 1; }
 .top::before { content: ''; position: absolute; inset: 0 0 -2rem; z-index: -1; opacity: 0; transition: opacity .4s; pointer-events: none;
   background: linear-gradient(180deg, rgba(230, 233, 236, 0.97) 55%, rgba(230, 233, 236, 0)); }
 body[data-mode="dashboard"] .top::before { opacity: 1; }
+
+/* ================================================================ polish (step 3) */
+/* portfolio segments are buttons: click one to open that machine in the showroom */
+.bar > button { flex: 1; height: 0.6rem; border-radius: 2px; border: 0; padding: 0; cursor: pointer; position: relative; transition: height .4s var(--out), filter .2s; }
+.bar > button.here { height: 1.6rem; }
+.bar > button:hover { height: 1.1rem; filter: brightness(0.92); }
+.bar > button.here:hover { height: 1.6rem; }
+.c-port .bar > button, .c-port .bar > button:hover { height: 2.2rem; }
+.c-port .bar > button:hover { filter: brightness(0.9); transform: translateY(-2px); }
+.hint { font-size: 0.66rem; color: var(--ink-3); margin: 0.45rem 0 0; }
+
+/* loss curve on each compressor tile: the model's answer across arrival angles, the current setting marked */
+.curve-h { font-size: 0.68rem; color: var(--ink-3); margin-top: 0.35rem; }
+.curve-w { position: relative; height: 3.4rem; border-radius: 0.5rem; background: #eef0f2; overflow: visible; }
+.curve { width: 100%; height: 100%; display: block; }
+.c-line { stroke: #21918c; stroke-width: 1.8; fill: none; vector-effect: non-scaling-stroke; }
+.c-area { fill: rgba(33, 145, 140, 0.12); stroke: none; }
+.c-mid { stroke: var(--hand); stroke-width: 1.2; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.c-dot { position: absolute; left: var(--cx, 50%); top: var(--cy, 50%); width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%);
+  background: var(--spectrum); box-shadow: 0 0 0 2.5px #fff, 0 2px 6px rgba(0, 0, 0, 0.25); transition: left .25s var(--out), top .25s var(--out); }
+.curve-l { display: flex; justify-content: space-between; font-size: 0.6rem; color: var(--ink-3); }
+
+/* models-coming tiles are buttons too */
+button.nx { font: inherit; color: inherit; text-align: left; background: transparent; cursor: pointer; transition: background .2s, transform .2s var(--out); }
+button.nx:hover { background: rgba(255, 255, 255, 0.75); transform: translateY(-2px); }
+.nx-go { margin-top: auto; padding-top: 0.4rem; font-size: 0.66rem; color: var(--ink); opacity: 0; transition: opacity .2s; }
+button.nx:hover .nx-go { opacity: 1; }

@@ -174,9 +174,47 @@ export function createPlant(SITE) {
   const pickables = devices.map((d) => d.wrap);
   const byId = new Map(devices.map((d) => [d.id, d]));
 
+  // footprint of each machine (for the rings on the floor)
+  for (const d of devices) {
+    const b = new THREE.Box3().setFromObject(d.wrap), sz = b.getSize(new THREE.Vector3());
+    d.radius = d.kind === 'overheadLine' ? 6 : Math.min(14, Math.max(sz.x, sz.z) / 2 + 1.2);
+  }
+  // rings on the floor: colour under machines with a live model, orange under the one the pointer is on
+  const ringTex = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 256; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const liveTex = ringTex((g) => {
+    const grd = g.createConicGradient(0, 128, 128);
+    [[0, '#34125a'], [0.25, '#3b528b'], [0.5, '#21918c'], [0.75, '#5ec962'], [0.9, '#fde725'], [1, '#34125a']].forEach(([o, c]) => grd.addColorStop(o, c));
+    g.strokeStyle = grd; g.lineWidth = 14; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke();
+    g.globalAlpha = 0.16; g.fillStyle = grd; g.beginPath(); g.arc(128, 128, 105, 0, Math.PI * 2); g.fill();
+  });
+  const hoverTex = ringTex((g) => { g.strokeStyle = '#ff6a1a'; g.lineWidth = 12; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 0.14; g.fillStyle = '#ff6a1a'; g.fill(); });
+  const ringGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  const liveRings = [];
+  const addRing = (tex, d) => {
+    const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+    m.scale.setScalar(d.radius);
+    m.position.set(d.def.at[0], (d.group.kind === 'building' ? 0.3 : 0.17) + 0.05, d.def.at[1]);
+    m.renderOrder = 2;
+    groups.find((x) => x.g === d.group).obj.add(m);
+    return m;
+  };
+  const hoverRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map: hoverTex, transparent: true, depthWrite: false, toneMapped: false }));
+  hoverRing.renderOrder = 3; hoverRing.visible = false;
+
   let focus = new THREE.Vector3(), maxD = 1;
   return {
     root, devices, groups, byId, center: new THREE.Vector3(0, BASE, 0), size: [W, D],
+    /** Colour rings under the machines that have a live model. */
+    markLive(list) { list.forEach((d) => liveRings.push(addRing(liveTex, d))); },
+    /** Orange ring under the machine the pointer is on (null = none). */
+    setHover(d) {
+      hoverRing.removeFromParent();
+      hoverRing.visible = !!d;
+      if (!d) return;
+      hoverRing.scale.setScalar(d.radius + 0.6);
+      hoverRing.position.set(d.def.at[0], (d.group.kind === 'building' ? 0.3 : 0.17) + 0.08, d.def.at[1]);
+      groups.find((x) => x.g === d.group).obj.add(hoverRing);
+    },
     /** Where the growth starts (local coordinates of the model). */
     setFocus(v) {
       focus = v.clone();
@@ -198,6 +236,11 @@ export function createPlant(SITE) {
       for (let o = hit.object; o; o = o.parent) if (o.userData.deviceId) return byId.get(o.userData.deviceId);
       return null;
     },
-    update(t) { if (root.visible) for (const a of anims) a(t); },
+    update(t) {
+      if (!root.visible) return;
+      for (const a of anims) a(t);
+      const pulse = 0.75 + 0.25 * Math.sin(t * 2.2);
+      for (const r of liveRings) r.material.opacity = pulse;
+    },
   };
 }
