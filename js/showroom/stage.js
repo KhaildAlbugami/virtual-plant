@@ -31,11 +31,11 @@ export function createStage(host) {
 
   // ---- backdrop: a big sphere, lighter above, horizon colour at eye level and below
   const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(200, 48, 24),
+    new THREE.SphereGeometry(1800, 48, 24),
     new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
       uniforms: { top: { value: new THREE.Color(STUDIO.top) }, horizon: { value: new THREE.Color(STUDIO.horizon) } },
-      vertexShader: 'varying vec3 vP; void main(){ vP = (modelMatrix * vec4(position,1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP,1.); }',
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
       fragmentShader: `uniform vec3 top; uniform vec3 horizon; varying vec3 vP;
         void main(){ float h = clamp(normalize(vP).y * 2.2, 0., 1.); gl_FragColor = vec4(mix(horizon, top, smoothstep(0., 1., h)), 1.);
         #include <tonemapping_fragment>
@@ -47,7 +47,7 @@ export function createStage(host) {
   scene.add(sky);
 
   // ---- floor: an unlit plane in the horizon colour (fog melts it into the backdrop) + a shadow catcher on top
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshBasicMaterial({ color: STUDIO.floor }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: STUDIO.floor }));
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
   const catcher = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.16 }));
@@ -67,7 +67,10 @@ export function createStage(host) {
   rim.position.set(8, 9, -14);
   scene.add(rim);
 
-  const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 500);
+  const camera = new THREE.PerspectiveCamera(26, 1, 0.5, 4000);
+  scene.add(key.target);
+  let span = 12;
+  const target = new THREE.Vector3();
   let shiftX = 0;                                          // move the subject right/left on screen (fraction of width)
 
   function resize() {
@@ -82,7 +85,27 @@ export function createStage(host) {
     renderer, scene, camera, key,
     resize,
     setShift(s) { shiftX = s; resize(); },
-    render() { renderer.render(scene, camera); },
+    /** Where the camera looks: the floor, the shadow catcher and the key light follow it (the studio has no edge). */
+    setTarget(v) { target.copy(v); },
+    /** Size of the area that gets sharp shadows: about 12 for one machine, about 200 for the whole plant. */
+    setShadowSpan(s) {
+      if (s === span) return;
+      span = s;
+      Object.assign(key.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: s * 6 });
+      key.shadow.camera.updateProjectionMatrix();
+      key.shadow.radius = s > 40 ? 6 : 14;
+      catcher.scale.setScalar(Math.max(1, s / 12) * 1.4);
+    },
+    setFog(near, far) { scene.fog.near = near; scene.fog.far = far; },
+    render() {
+      sky.position.copy(camera.position);
+      floor.position.set(camera.position.x, 0, camera.position.z);
+      catcher.position.set(target.x, 0.002, target.z);
+      const k = span / 12;
+      key.position.set(target.x - 9 * k, 18 * k, target.z + 11 * k);
+      key.target.position.set(target.x, 0, target.z);
+      renderer.render(scene, camera);
+    },
   };
 }
 
@@ -129,5 +152,16 @@ export function makePlinth(R = 6.4) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(R - 0.62, R - 0.6, 160), ink);
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.003;
   spin.add(tick, ring);
-  return { group, spin, top: H, radius: R };
+  // the turntable can fade away (when its machine goes back into the plant) while the machine stays
+  const furniture = [disc, foot, tick, ring, group.children[0]];
+  const fmats = [clay, edge, ink, group.children[0].material];
+  fmats.forEach((m) => { m.transparent = true; m.userData.base = m.opacity; });
+  return {
+    group, spin, top: H, radius: R,
+    setFade(f) {
+      fmats.forEach((m) => { m.opacity = m.userData.base * f; m.depthWrite = f > 0.98; });
+      furniture.forEach((o) => (o.visible = f > 0.01));
+      disc.receiveShadow = f > 0.98;
+    },
+  };
 }

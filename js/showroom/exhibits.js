@@ -67,7 +67,7 @@ export function compressorExhibit(blade) {
 
   let e = 0, t0 = 0;
   return {
-    group, height: 3.3, openHeight: 5.6,
+    group, height: 3.3, openHeight: 5.6, plantScale: 0.91, plantYaw: Math.PI,
     pins: [
       { key: 'row', obj: pRow, kind: 'model', side: 'left' },
       { key: 'casing', obj: pCasing, kind: 'plain', side: 'right' },
@@ -208,7 +208,7 @@ export function transformerExhibit() {
   // drawing order and timing: the shell is drawn first, part after part
   const order = shell;
   return {
-    group, height: 6.0 * S, openHeight: 6.8 * S, pencil: true,
+    group, height: 6.0 * S, openHeight: 6.8 * S, pencil: true, plantScale: 1.3, plantYaw: 0,
     pins,
     pinShow: () => ease((e - 0.55) / 0.35),
     setOpen(v) { e = v; },

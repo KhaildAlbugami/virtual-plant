@@ -70,6 +70,6 @@ a live virtual copy of a real plant where each machine shows its real readings a
   pencil drawings for placeholders, a day scrubber on the dashboard and one continuous camera between modes.
   Rule "colour is earned": only a real model answer is in colour. No comparison with simulations anywhere.
 - Build order: (1) first scene: studio, clay compressor, pencil transformer, next/previous, take apart (done 2026-11-24);
-  (2) dial at the intake + pressure rail on the machine, real model answer, instruments (loss gauge, exit-angle arrow,
+  (1b) own plant and dashboard modes with zoom transitions (done 2026-11-24); (2) dial at the intake + pressure rail on the machine, real model answer, instruments (loss gauge, exit-angle arrow,
   exit-Mach bar, shock marker); (3) story engine (keyboard scenes, presenter notes); (4) more placeholders;
   (5) plant <-> showroom flight; (6) new dashboard (fleet what-if, operating map, day scenario); (7) offline copy, sound, dark studio.

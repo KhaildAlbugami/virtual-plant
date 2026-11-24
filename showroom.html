@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Model showroom</title>
   <link rel="stylesheet" href="css/showroom.css">
+  <link rel="stylesheet" href="css/showroom-modes.css">
   <script type="importmap">
     {
       "imports": {
@@ -17,13 +18,16 @@
 <body>
   <div id="stage" aria-hidden="true"></div>
   <div id="pins" aria-hidden="true"></div>
+  <div class="guides-l" aria-hidden="true"><i class="gx1"></i><i class="gx2"></i><i class="gy1"></i><i class="gy2"></i>
+    <span class="gl1">N</span><span class="gl2">Site model · clay</span></div>
+  <div class="pop" id="pop" aria-hidden="true"></div>
 
   <header class="top">
     <div class="brand"><span class="mark" aria-hidden="true"><i></i></span><b id="brandName">Physics AI</b><span id="brandProduct">Model showroom</span></div>
     <nav class="modes" aria-label="Mode">
-      <a href="index.html">Plant</a>
-      <a href="showroom.html" aria-current="page">Showroom</a>
-      <a href="index.html?view=dashboard">Dashboard</a>
+      <button data-mode="plant">Plant<kbd>1</kbd></button>
+      <button data-mode="showroom" aria-current="true">Showroom<kbd>2</kbd></button>
+      <button data-mode="dashboard">Dashboard<kbd>3</kbd></button>
     </nav>
     <div class="tools">
       <button class="icon" id="btnKeys" aria-label="Keyboard keys" aria-expanded="false">
@@ -36,6 +40,7 @@
   </header>
 
   <section class="title" id="title" aria-live="polite"></section>
+  <section class="dash" id="dash" hidden></section>
   <aside class="card-col" id="card"></aside>
 
   <footer class="bottom">
@@ -50,13 +55,14 @@
   <div class="keys" id="keys" hidden>
     <h3>Keys</h3>
     <dl>
+      <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Plant / showroom / dashboard</dd>
       <dt><kbd>→</kbd> <kbd>←</kbd></dt><dd>Next / previous machine</dd>
       <dt><kbd>O</kbd></dt><dd>Open it up / close it</dd>
       <dt><kbd>Space</kbd></dt><dd>Stop / start the turntable</dd>
       <dt><kbd>F</kbd></dt><dd>Full screen</dd>
       <dt><kbd>H</kbd></dt><dd>Hide / show the cards</dd>
     </dl>
-    <p>Drag the machine to turn it.</p>
+    <p>Drag to turn the machine (or the plant). In the plant, scroll to zoom and click a machine to open it.</p>
   </div>
 
   <div class="veil" id="veil"><p>Setting the stage</p></div>

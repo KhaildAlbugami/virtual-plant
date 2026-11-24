@@ -4,45 +4,173 @@
     "product": "Model showroom",
     "accent": "#FF6A1A"
   },
-
+  "site": "industrial",
   "portfolio": {
     "about": "One segment per kind of machine in js/catalog.js. 'ready' there = live here, unless listed below.",
-    "override": { "pump": "dev" }
+    "override": {
+      "pump": "dev"
+    }
   },
-
   "exhibits": [
     {
       "id": "C-101",
       "kind": "airCompressor",
       "status": "live",
-      "area": "Compressor house",
-      "title": ["Axial air", "compressor"],
+      "area": "{area}",
+      "title": [
+        "Axial air",
+        "compressor"
+      ],
       "lead": "Air goes in, pressure comes out. Our model predicts how the air moves through its first blade row, from the bottom wall to the top wall.",
-      "facts": [["10", "numbers go in"], ["5", "maps of the air come out"], ["32", "heights, wall to wall"]],
-      "tag": "Real blade 394 · the model never saw it in training",
+      "facts": [
+        [
+          "10",
+          "numbers go in"
+        ],
+        [
+          "5",
+          "maps of the air come out"
+        ],
+        [
+          "32",
+          "heights, wall to wall"
+        ]
+      ],
+      "tag": "Real blade {blade} · the model never saw it in training",
       "question": "How does the air flow through this blade row, for any inlet angle and exit pressure?",
-      "takes": ["Inlet flow angle", "Exit pressure", "Blade shape · 7 numbers"],
-      "maps": ["Pressure", "Temperature", "Density", "Speed", "Mach"],
-      "numbers": ["Energy loss", "Exit flow angle", "Exit Mach", "Shock position", "Shock strength"],
+      "takes": [
+        "Inlet flow angle",
+        "Exit pressure",
+        "Blade shape · 7 numbers"
+      ],
+      "maps": [
+        "Pressure",
+        "Temperature",
+        "Density",
+        "Speed",
+        "Mach"
+      ],
+      "numbers": [
+        "Energy loss",
+        "Exit flow angle",
+        "Exit Mach",
+        "Shock position",
+        "Shock strength"
+      ],
       "open": "Take it apart",
       "close": "Put it back",
-      "pins": { "row": "The blade row our model sees", "casing": "Upper casing", "rotor": "Rotor" }
+      "pins": {
+        "row": "The blade row our model sees",
+        "casing": "Upper casing",
+        "rotor": "Rotor"
+      },
+      "kinds": [
+        "airCompressor",
+        "gasCompressor"
+      ]
     },
     {
       "id": "T-1",
       "kind": "powerTransformer",
       "status": "coming",
-      "area": "Substation",
-      "title": ["Power", "transformer"],
+      "area": "{area}",
+      "title": [
+        "Power",
+        "transformer"
+      ],
       "lead": "Steps the grid voltage down for the plant. The machine is here and can be explored. Its model is not built yet.",
-      "facts": [["3", "inputs it would take"], ["2", "answers it would give"], ["0", "predictions so far"]],
+      "facts": [
+        [
+          "3",
+          "inputs it would take"
+        ],
+        [
+          "2",
+          "answers it would give"
+        ],
+        [
+          "0",
+          "predictions so far"
+        ]
+      ],
       "tag": "Placeholder · drawn, not computed",
       "question": "How hot do the windings get at 120% load on a 45 °C day?",
-      "takes": ["Load", "Ambient temperature", "Cooling mode"],
-      "gives": [["gauge", "Winding hot-spot", "°C"], ["bar", "Insulation ageing", "× normal rate"]],
+      "takes": [
+        "Load",
+        "Ambient temperature",
+        "Cooling mode"
+      ],
+      "gives": [
+        [
+          "gauge",
+          "Winding hot-spot",
+          "°C"
+        ],
+        [
+          "bar",
+          "Insulation ageing",
+          "× normal rate"
+        ]
+      ],
       "open": "Look inside",
       "close": "Close it",
-      "pins": { "core": "Steel core", "lv": "Low-voltage winding", "hv": "High-voltage winding", "tank": "Tank · filled with oil" }
+      "pins": {
+        "core": "Steel core",
+        "lv": "Low-voltage winding",
+        "hv": "High-voltage winding",
+        "tank": "Tank · filled with oil"
+      },
+      "kinds": [
+        "powerTransformer"
+      ]
     }
-  ]
+  ],
+  "signatures": {
+    "about": "The question a future model will answer, shown on placeholder cards. Plans, not results.",
+    "pump": {
+      "question": "How much head and efficiency does the pump give at this flow, and is it close to cavitating?"
+    },
+    "powerTransformer": {
+      "question": "How hot do the windings get at 120% load on a 45 °C day?"
+    },
+    "dryTransformer": {
+      "question": "How much load can it carry before the coils run too hot?"
+    },
+    "coolingTower": {
+      "question": "How cold will the water leave on a humid summer afternoon?"
+    },
+    "chiller": {
+      "question": "How much cooling does it give per kW of power at part load?"
+    },
+    "batteryRack": {
+      "question": "How long will the batteries hold the plant if the grid drops now?"
+    },
+    "bess": {
+      "question": "How warm do the cells get during a full-power discharge?"
+    },
+    "dieselGen": {
+      "question": "How quickly can it take the full load after a start?"
+    },
+    "airReceiver": {
+      "question": "How long does the tank hold pressure if a compressor trips?"
+    },
+    "airDryer": {
+      "question": "When does the drying bed need switching at today's humidity?"
+    },
+    "overheadLine": {
+      "question": "How far do the conductors sag at full load on a hot day?"
+    },
+    "switchgear": {
+      "question": "Which panel runs hottest at peak load?"
+    },
+    "solarCarport": {
+      "question": "How much power will the panels give this afternoon?"
+    },
+    "storageTank": {
+      "question": "How fast does the level change at today's flows?"
+    },
+    "waterTank": {
+      "question": "How long does the stored water last at today's use?"
+    }
+  }
 }

@@ -181,11 +181,22 @@ class BladeModel {
 
 export const GRID = { NK, NI, NJ, NF, PLANE };
 
-/** Blade shapes only, without the network (2 MB instead of 18 MB): the showroom draws the real blades before any model runs. */
-export async function loadBladeShapes() {
+/** Blade data without the network (2 MB instead of 18 MB): the showroom draws the real blades and reads the
+ *  performance numbers (the team's scalar model, precomputed on a fine grid) before any map model runs.
+ *  Returns { meta, blades, performance(b, angle, pressure), warnings(b, angle, pressure, perf) }. */
+export async function loadBladeData() {
   const [meta, bin] = await Promise.all([
     fetch(BASE + 'blades.json').then((r) => r.json()),
     fetch(BASE + 'blades.bin').then((r) => r.arrayBuffer()),
   ]);
-  return meta.blades.map((b) => ({ ...b, coordsArr: view(bin, b.coords), wallArr: view(bin, b.wall) }));
+  const blades = meta.blades.map((b) => ({
+    ...b, coordsArr: view(bin, b.coords), wallArr: view(bin, b.wall), perfArr: view(bin, b.perf.values),
+  }));
+  const proto = BladeModel.prototype;
+  const self = { meta, blades };
+  return {
+    meta, blades,
+    performance: (b, a, p) => proto.performance.call(self, b, a, p),
+    warnings: (b, a, p, perf) => proto.warnings.call(self, b, proto.inputs.call(self, b, a, p), perf),
+  };
 }

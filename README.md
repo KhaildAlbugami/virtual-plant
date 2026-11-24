@@ -105,3 +105,19 @@ Open http://127.0.0.1:8767/showroom.html. One machine at a time on a turntable i
   `exhibits.js` clay compressor and pencil transformer), texts and brand colour in `config/showroom.json`,
   font Funnel Display in `fonts/` (local, works offline; three.js still comes from the CDN).
 - The plant page now opens on the dashboard with `index.html?view=dashboard` (the showroom's Dashboard link).
+
+### Showroom: its own plant and dashboard (2026-11-24, second step)
+The showroom no longer links to the old plant page. It has three modes in one continuous 3D scene (`1` plant, `2` showroom, `3` dashboard):
+- **Plant:** the camera zooms out while the turntable melts away and the site grows out of a clay model base around the machine
+  (ripple outwards). Buildings are shown as an architect's section cut (low walls, dark cut edge, no roof) so the machines inside
+  are always visible. Dots: spectrum = live model, half = in development, pencil = coming. Hover = pop-over card (live compressors
+  show their energy lost at usual settings, from the model); click a machine with an exhibit = fly back into the showroom with it
+  (any compressor gets its own real blade). Drag to turn, scroll to zoom. Thin guide lines like an architect's sheet.
+- **Dashboard:** the camera tips over the plant, the plant blurs and the compressor cards fly out of their machines. Headline banner
+  (one sentence from the model's answers), portfolio, fleet what-if (one set of controls: how the air arrives relative to each
+  blade's design angle, exit pressure; every compressor answers with a loss gauge, exit angle, exit-speed bar with the speed-of-sound
+  notch, shock position; tiles re-rank by loss), operating map (loss over angle x pressure, draggable ring, lowest point, hatched =
+  outside what the model learned), trust card (the model's own warnings), models coming (pencil tiles with the question each will answer).
+  All numbers = the team's scalar model, precomputed per blade (`blades.bin`); nothing is a sensor reading.
+- Files: `js/showroom/plant.js` (clay site from `js/sites.js` layout + `equipment.js` shapes recoloured), `js/showroom/dashboard.js`,
+  `css/showroom-modes.css`; questions for future models in `config/showroom.json` → `signatures`.
