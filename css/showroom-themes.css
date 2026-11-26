@@ -208,3 +208,14 @@ body.boxy input[type=range]::-moz-range-track { height: 2.3rem; background: var(
 body.boxy input[type=range]::-moz-range-progress { height: 2.3rem; background: var(--fill-bar); }
 body.boxy input[type=range]::-moz-range-thumb { width: 3px; height: 2.3rem; border: 0; background: var(--ink); }
 body.boxy:not(.dark) .banner .chip.live { background: rgba(255, 255, 255, 0.1); color: #fff; }
+
+/* the AI dashboard in the other looks */
+body.dark .s-val { background: #4a4a4a; }
+body.dark .hist .hb i { background: #5a5a5a; }
+body.boxy :is(.ai-data .big span, .ai-grid h4.sm, .hist-x, .hist .med em, .hrows li span small, .steps li span, .facts3 span, .pairs li > span) {
+  font: var(--label); text-transform: uppercase; letter-spacing: 0.13em;
+}
+body.boxy :is(.facts3 b, .hrows li b, .pairs s, .pairs b, .ai-data .big b) { font-family: var(--mono); font-weight: 400; }
+body.boxy .steps li i { width: 1.6rem; height: 1.6rem; }
+body.dark .hist .hb.hot i { background: #f2b33d; }
+body.dark .hist .hb:hover i { background: #21918c; }
