@@ -236,7 +236,7 @@ function hatchFill(mat, space) {
       float hd = min(fract(hs), 1.0 - fract(hs));
       float hw = fwidth(hs);
       float side = 1.0 - smoothstep(0.45, 0.6, abs(hn.y));                          // walls yes, tops and bottoms no
-      float hl = gl_FrontFacing ? (1.0 - smoothstep(0.03, 0.03 + hw * 1.2, hd)) * side : 0.0;   // faces you see only
+      float hl = gl_FrontFacing ? (1.0 - smoothstep(0.0, hw * 0.9, hd)) * side : 0.0;   // faces you see only
       float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
       vec3 hink = lum > 0.5 ? ${linearRGB(COMING.ink)} : ${linearRGB(COMING.darkInk)};
       diffuseColor.rgb = mix(diffuseColor.rgb, hink, hl * 0.375);
