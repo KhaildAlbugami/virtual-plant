@@ -133,7 +133,7 @@ function build(slot, dev = slot.dev || deviceFor(slot.kind)) {
 }
 
 const state = { mode: 'showroom', i: 0, busy: false, open: 0, openTarget: 0, auto: true, vel: 0, drag: null, spinAngle: -0.5, hover: null, selected: null,
-  tryOn: false, tryE: 0, ctlDrag: null, ctlHot: null, inc: 0, p: 0, autoBefore: true, dark: false };
+  tryOn: false, tryE: 0, ctlDrag: null, ctlHot: null, inc: 0, p: 0, autoBefore: true, dark: false, boxy: false };
 
 // ---------------------------------------------------------------- dark mode (button in the top bar, key D, remembered)
 function setDark(dark) {
@@ -141,10 +141,28 @@ function setDark(dark) {
   document.body.classList.toggle('dark', dark);
   stage.setDark(dark);
   themeObject(stage.scene, dark);
-  const b = $('#btnTheme'); if (b) { b.setAttribute('aria-pressed', dark); b.setAttribute('aria-label', dark ? 'Light mode' : 'Dark mode'); }
   try { localStorage.setItem('sr.theme', dark ? 'dark' : 'light'); } catch {}
+  syncSettings();
 }
 const toggleDark = () => setDark(!state.dark);
+/** Rounded (default) or boxy (square, flat fields, mono capitals): only shapes and type, colours untouched. */
+function setBoxy(boxy) {
+  state.boxy = boxy;
+  document.body.classList.toggle('boxy', boxy);
+  try { localStorage.setItem('sr.style', boxy ? 'boxy' : 'rounded'); } catch {}
+  syncSettings();
+}
+const toggleBoxy = () => setBoxy(!state.boxy);
+function syncSettings() {
+  document.querySelectorAll('#settings [data-style]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.style === 'boxy') === !!state.boxy));
+  document.querySelectorAll('#settings [data-theme]').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.theme === 'dark') === !!state.dark));
+}
+function showPopover(id) {
+  for (const [p, b] of [['#settings', '#btnSettings'], ['#keys', '#btnKeys']]) {
+    const open = p === id && $(p).hidden;
+    $(p).hidden = !open; $(b).setAttribute('aria-expanded', open);
+  }
+}
 
 // camera = orbit around a target; the plant view is far away and higher up
 const cam = { tx: 0, ty: 2.2, tz: 0, dist: 34, az: 0.66, el: 0.24 };
@@ -478,7 +496,7 @@ function instHTML() {
         <div class="mach-l"><span>0</span><span>speed of sound</span></div>
         <figcaption><b id="ivM">–</b><span>speed of the air leaving</span></figcaption></figure>
       <figure class="i-shock"><div class="chord"><span class="blade"></span><span class="mark"></span></div>
-        <div class="mach-l"><span>front of the blade</span><span class="back">back</span></div>
+        <div class="mach-l"><span>blade front</span><span class="back">back</span></div>
         <figcaption><b id="ivS">–</b><span id="ivS2">where the shock sits</span></figcaption></figure>
     </div>
   </div>`;
@@ -789,8 +807,12 @@ $('#btnPrev').onclick = () => go(-1);
 document.querySelectorAll('.modes button').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
 const full = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 $('#btnFull').onclick = full;
-$('#btnTheme').onclick = toggleDark;
-$('#btnKeys').onclick = () => { const k = $('#keys'); k.hidden = !k.hidden; $('#btnKeys').setAttribute('aria-expanded', !k.hidden); };
+$('#btnSettings').onclick = () => showPopover('#settings');
+$('#btnKeys').onclick = () => showPopover('#keys');
+document.querySelectorAll('#settings [data-style]').forEach((b) => (b.onclick = () => setBoxy(b.dataset.style === 'boxy')));
+document.querySelectorAll('#settings [data-theme]').forEach((b) => (b.onclick = () => setDark(b.dataset.theme === 'dark')));
+// a click anywhere else closes the menus
+addEventListener('pointerdown', (e) => { if (!e.target.closest('#settings, #keys, #btnSettings, #btnKeys')) showPopover(null); });
 addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, textarea')) return;
   const k = e.key.toLowerCase();
@@ -809,10 +831,11 @@ addEventListener('keydown', (e) => {
   else if (k === 'o') toggleOpen();
   else if (k === 't') toggleTry();
   else if (k === 'd') toggleDark();
+  else if (k === 's') toggleBoxy();
   else if (k === ' ') { e.preventDefault(); state.auto = !state.auto; }
   else if (k === 'f') full();
   else if (k === 'h') document.body.classList.toggle('clean');
-  else if (k === 'escape') { $('#keys').hidden = true; if (state.tryOn) endTry(true); if (state.mode === 'plant' && state.selected) selectDevice(null); }
+  else if (k === 'escape') { showPopover(null); if (state.tryOn) endTry(true); if (state.mode === 'plant' && state.selected) selectDevice(null); }
 });
 
 const cv = $('#stage');
@@ -895,7 +918,8 @@ function loop() {
 }
 
 // ---------------------------------------------------------------- opening: lights rise, the camera glides in, the cards follow
-try { if (localStorage.getItem('sr.theme') === 'dark') setDark(true); } catch {}
+try { if (localStorage.getItem('sr.theme') === 'dark') setDark(true); if (localStorage.getItem('sr.style') === 'boxy') setBoxy(true); } catch {}
+syncSettings();
 const first = build(slots[0]);
 first.plinth.group.visible = true;
 first.item.enter();
@@ -912,4 +936,4 @@ tween(2.4, (k) => {
 await wait(900);
 showShowroomCards(true);
 
-window.__showroom = { state, slots, cam, stage, plant, dash, go, goTo, openKind, toggleOpen, setMode, toggleTry, setDark };
+window.__showroom = { state, slots, cam, stage, plant, dash, go, goTo, openKind, toggleOpen, setMode, toggleTry, setDark, setBoxy };

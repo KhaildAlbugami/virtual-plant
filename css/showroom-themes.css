@@ -1,0 +1,210 @@
+/* Look of the showroom: two independent choices in the Settings menu (gear in the top bar).
+     Colour  light (default) | dark   -> body.dark   (keys: D)
+     Style   rounded (default) | boxy -> body.boxy   (keys: S)
+   Any mix works: the colour layer only changes colours, the style layer only changes shapes and type.
+   Boxy follows the user's reference (a lane/van configurator): square corners, flat fields with no borders or shadows,
+   small spaced-out capitals in a mono font, values in mono, thin dividers between groups.
+   The inks keep their meaning in every mix: green = touch, spectrum = a real model answer, dashed/pencil = no model yet. */
+
+:root {
+  --field: #eceef0;          /* flat input-like boxes */
+  --field-2: #e1e4e7;        /* hover / selected box */
+  --fill-bar: #c3c7cc;       /* filled part of a boxy slider */
+  --label: 400 0.64rem/1.35 var(--mono);
+}
+
+/* ================================================================ settings menu */
+.settings { position: fixed; top: 5rem; right: var(--pad); z-index: 6; width: 19rem; background: var(--card); border-radius: 1.1rem;
+  padding: 1.1rem 1.2rem 1rem; box-shadow: 0 24px 60px -28px rgba(25, 32, 45, 0.4); border: 1px solid var(--line); }
+.settings h3 { margin: 0 0 0.9rem; font-size: 0.82rem; font-weight: 500; }
+.set-row { display: grid; gap: 0.45rem; margin-bottom: 0.95rem; }
+.set-row > span { font-size: 0.72rem; color: var(--ink-3); }
+.seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; padding: 0.25rem; border-radius: 0.8rem; background: var(--field); }
+.seg2 button { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 40px; border: 0; background: none; cursor: pointer;
+  border-radius: 0.6rem; font-size: 0.8rem; color: var(--ink-2); transition: background .2s, color .2s; }
+.seg2 button svg { width: 1rem; height: 1rem; }
+.seg2 button:hover { color: var(--ink); }
+.seg2 button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.settings p { margin: 0.2rem 0 0; font-size: 0.7rem; color: var(--ink-3); }
+.settings p kbd { margin: 0 0.15rem; }
+
+/* ================================================================ COLOUR: dark */
+.icon .i-sun { display: none; }
+body.dark {
+  --fog: #1d1d1d;
+  --ink: #e4e4e4;
+  --ink-2: #a9a9a9;
+  --ink-3: #777;
+  --line: #2e2e2e;
+  --card: #191919;
+  --field: #2a2a2a;
+  --field-2: #353535;
+  --fill-bar: #4f4f4f;
+  --paper: #222;
+  --pencil: #9c9c9c;
+  --hatch: repeating-linear-gradient(135deg, rgba(210, 210, 210, 0.28) 0 1.5px, transparent 1.5px 6px);
+  --spectrum: linear-gradient(90deg, #3b528b 0%, #21918c 40%, #5ec962 72%, #fde725 100%);
+  background: var(--fog);
+  color: var(--ink);
+}
+body.dark :is(.card, .pop-c, .keys, .settings, .inst-c) { box-shadow: 0 24px 60px -28px rgba(0, 0, 0, 0.8); }
+body.dark :is(.inst .i-loss figcaption b, .pop-a em, .answer b, .live-list em, .t-big b) {
+  background: linear-gradient(90deg, #21918c, #5ec962 55%, #fde725); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+body.dark .q { color: var(--ink); }
+body.dark .card { border: 1px solid var(--line); }
+body.dark .card.pencil { background: var(--card); border: 1px dashed #4a4a4a; }
+body.dark .tag, body.dark .chip.live, body.dark .banner .chip.live { background: var(--field); border-color: transparent; color: var(--ink); }
+body.dark .chip.coming { border-color: #4a4a4a; }
+body.dark :is(.nums li, .maps svg, .answer, .seg-pick, .mini, .live-list button) { background: var(--field); }
+body.dark .maps svg { color: #666; }
+body.dark .live-list button:hover, body.dark button.nx:hover { background: var(--field-2); }
+body.dark .seg-pick button[aria-pressed="true"] { background: var(--field-2); color: var(--ink); }
+body.dark .btn.ghost { background: var(--field); color: var(--ink); border-color: transparent; }
+body.dark .btn.ghost:hover { background: var(--field-2); }
+body.dark .btn.line:hover { background: var(--field); }
+body.dark .btn.hand:hover { background: #1fc285; }
+
+/* top bar, nav, popovers */
+body.dark .modes { background: var(--card); border-color: var(--line); }
+body.dark .modes button:hover { background: var(--field); color: var(--ink); }
+body.dark .modes button[aria-current] { background: var(--ink); color: #111; }
+body.dark .icon, body.dark .round { background: var(--card); border-color: var(--line); color: var(--ink-2); }
+body.dark .icon:hover, body.dark .round:hover { background: var(--field); color: var(--ink); }
+body.dark .round.primary { background: var(--ink); color: #111; border: 0; }
+body.dark .round.primary:hover { background: #fff; }
+body.dark .mark { background: var(--field-2); }
+body.dark .keys { background: var(--card); border: 1px solid var(--line); }
+body.dark .seg2 button[aria-pressed="true"] { background: var(--field-2); }
+
+/* sliders (rounded style) */
+body.dark input[type=range]::-webkit-slider-runnable-track { background: repeating-linear-gradient(90deg, #444 0 1px, transparent 1px 8.33%), var(--field); }
+body.dark input[type=range]::-moz-range-track { background: var(--field); }
+body.dark input[type=range]::-webkit-slider-thumb, body.dark input[type=range]::-moz-range-thumb { background: var(--card); }
+
+/* instruments */
+body.dark .g-track { stroke: var(--field); }
+body.dark .g-ticks { stroke: #5a5a5a; }
+body.dark .a-ring { stroke: #333; }
+body.dark .a-axis { stroke: #444; }
+body.dark .a-arrow { stroke: #5ec962; }
+body.dark .segs { background: var(--field-2); }
+body.dark .chord { background: var(--field); }
+body.dark .chord .blade { background: #3d3d3d; }
+body.dark .chord .mark, body.dark .c-dot { box-shadow: 0 0 0 2.5px var(--card); }
+body.dark .tok, body.dark .trust .ok { color: #5ec962; }
+body.dark .twarn, body.dark .tw { color: #e0a64a; }
+body.dark .c-line { stroke: #5ec962; }
+body.dark .c-area { fill: rgba(94, 201, 98, 0.12); }
+
+/* tags and pins */
+body.dark .ttag .lab { background: var(--card); border-color: #3a3a3a; }
+body.dark .ttag.hot .lab { border-color: var(--hand); }
+body.dark .pin .lab { background: var(--card); border-color: var(--line); color: var(--ink); }
+body.dark .pin .dot { background: var(--card); box-shadow: 0 0 0 1.5px var(--ink); }
+body.dark .pin .stem { background: #8a8a8a; }
+body.dark .pin.model .lab { background: var(--ink); color: #111; }
+body.dark .pin.pencil .lab { background: var(--card); border-color: #4a4a4a; }
+
+/* plant */
+body.dark .gpin span { background: rgba(25, 25, 25, 0.85); border-color: var(--line); color: var(--ink-2); }
+body.dark .dpin.st-live i, body.dark .dpin.st-dev i { box-shadow: 0 0 0 2.5px #1d1d1d; }
+body.dark .dpin.on i { box-shadow: 0 0 0 2.5px #1d1d1d, 0 0 0 4.5px var(--hand); }
+body.dark .pop-c { background: var(--card); border: 1px solid var(--line); }
+body.dark .pop-c::after { background: var(--card); }
+body.dark .pop.st-coming .pop-c, body.dark .pop.st-dev .pop-c { background: var(--card); border-color: #4a4a4a; }
+body.dark .guides-l i { background: rgba(255, 255, 255, 0.07); }
+body.dark::before {
+  background: linear-gradient(90deg, rgba(29, 29, 29, 0.95) 0, rgba(29, 29, 29, 0.72) 24%, rgba(29, 29, 29, 0) 42%),
+              linear-gradient(0deg, rgba(29, 29, 29, 0.92) 0, rgba(29, 29, 29, 0) 16%),
+              linear-gradient(180deg, rgba(29, 29, 29, 0.85) 0, rgba(29, 29, 29, 0) 12%);
+}
+body.dark .ink-clay { background: linear-gradient(145deg, #4a4a4a, #2a2a2a); box-shadow: none; }
+body.dark .seg-dev, body.dark .seg-coming, body.dark .ink-dev, body.dark .ink-coming { box-shadow: inset 0 0 0 1px #4a4a4a; }
+body.dark .skel figure { border-color: #444; }
+
+/* dashboard */
+body.dark .dash { background: linear-gradient(180deg, rgba(29, 29, 29, 0.72), rgba(29, 29, 29, 0.9)); }
+body.dark .top::before { background: linear-gradient(180deg, rgba(29, 29, 29, 0.97) 55%, rgba(29, 29, 29, 0)); }
+body.dark .banner { background: #232323; border: 1px solid var(--line); color: var(--ink); }
+body.dark .banner::before { background: radial-gradient(circle, rgba(33, 145, 140, 0.25), transparent 65%); }
+body.dark .b-sub, body.dark .b-stats span { color: var(--ink-3); }
+body.dark .rank { background: var(--ink); color: #111; }
+body.dark .trust li { border-bottom-color: var(--line); }
+body.dark .tile, body.dark .controls, body.dark .curve-w { background: #212121; }
+body.dark .dash .c-next.card.pencil { background: var(--card); }
+body.dark .nx { border-color: #444; }
+body.dark .map-ui .ring { box-shadow: 0 0 0 2px #111; background: rgba(0, 0, 0, 0.3); }
+body.dark .map-ui .ring em { background: var(--card); color: var(--ink); }
+
+/* ================================================================ STYLE: boxy */
+/* shape: square everything, no soft shadows */
+body.boxy *, body.boxy *::before, body.boxy *::after { border-radius: 0 !important; }
+body.boxy :is(.card, .pop-c, .keys, .settings, .inst-c, .ttag .lab, .pin .lab, .map-ui .ring em, .btn, .seg2 button, .seg-pick button, .gpin span) { box-shadow: none !important; }
+body.boxy .pop-c::after { display: none; }
+
+/* labels: small capitals in mono, spaced out */
+body.boxy :is(.eyebrow, .card h4, .chip, .tag, .facts span, .pf-head, .next-label, .inst-h, .inst-row figcaption span,
+  .card.try .tin span, .card.try .tin small, .modes button, .brand span, .mach-l, .ctl-h, .ctl-s, .curve-h, .curve-l,
+  .t-row span, .t-h span, .hint, .nums li, .ttag .lab b, .pin .lab, .gpin span, .pop-s, .pop-g, .legend,
+  .skel figcaption, .would li, .nx-k, .honest, .map-key, .keys dd, .keys h3, .settings h3, .set-row > span, .seg2 button,
+  .veil p, .ctl-h b, .rank, .b-stats span, .c-port .big span) {
+  font: var(--label); text-transform: uppercase; letter-spacing: 0.13em;
+}
+body.boxy :is(.inst-row figcaption span, .card.try .tin small, .facts span) { color: var(--ink-3); }
+body.boxy .eyebrow .num { font: inherit; color: var(--ink); }
+body.boxy .modes button kbd, body.boxy .btn kbd { letter-spacing: 0; }
+body.boxy .maps div { text-transform: none; letter-spacing: 0; font-size: 0.6rem; }
+body.boxy .mach-l { letter-spacing: 0.05em; }
+
+/* values: mono */
+body.boxy :is(.card.try .tin b, .inst-row figcaption b, .facts b, .t-big b, .b-stats b, .c-port .big b, .ttag .lab em,
+  .answer b, .pop-a em, .live-list em, .legend li b, .t-row b, .next-label b) {
+  font-family: var(--mono); font-weight: 400; letter-spacing: 0;
+}
+body.boxy .facts b { font-size: 2rem; }
+body.boxy .card.try .tin b, body.boxy .inst-row figcaption b { font-size: 1.15rem; }
+body.boxy .q { font-size: 1.15rem; }
+
+/* panels: flat with a hairline, thin dividers between groups */
+body.boxy .card { border: 1px solid var(--line); padding: 1.3rem 1.3rem 1.2rem; }
+body.boxy .card h4 { border-top: 1px solid var(--line); padding-top: 1rem; margin-top: 1.2rem; color: var(--ink-2); }
+body.boxy .card h4.first { border-top: 0; padding-top: 0; }
+body.boxy .card.pencil { border: 1px dashed rgba(127, 127, 127, 0.55); }
+body.boxy .chip i, body.boxy .tag i { width: 0.6rem; height: 0.6rem; }
+body.boxy .chip.live i { box-shadow: none; animation: none; }
+body.boxy .inst-c, body.boxy .keys, body.boxy .settings, body.boxy .pop-c { border: 1px solid var(--line); }
+
+/* flat fields (the boxes in the reference): no borders */
+body.boxy :is(.nums li, .maps svg, .answer, .controls, .curve-w, .live-list button, .seg-pick, .mini, .tag, .chip.live, .seg2) { background: var(--field); border: 0; }
+body.boxy .tile { background: var(--field); }
+body.boxy.dark .tile, body.boxy.dark .controls { background: #212121; }
+body.boxy .would li { border: 1px dashed rgba(127, 127, 127, 0.55); background: transparent; }
+body.boxy .seg2 { padding: 0; gap: 0; }
+body.boxy .seg2 button[aria-pressed="true"], body.boxy .seg-pick button[aria-pressed="true"] { background: var(--field-2); color: var(--ink); }
+body.boxy .seg-pick { padding: 0; }
+
+/* buttons */
+body.boxy .btn { font: 500 0.7rem/1 var(--mono); text-transform: uppercase; letter-spacing: 0.12em; min-height: 44px; }
+body.boxy .btn.hand { color: #fff; }
+body.boxy.dark .btn.hand { color: #0d0d0d; }
+body.boxy .btn.ghost { background: var(--field); color: var(--ink); border: 0; }
+body.boxy .btn.ghost:hover { background: var(--field-2); }
+body.boxy .btn.line { background: transparent; }
+
+/* top bar */
+body.boxy .modes { padding: 0.2rem; background: var(--card); border: 1px solid var(--line); }
+body.boxy .modes button[aria-current] { background: var(--field-2); color: var(--ink); }
+body.boxy .icon, body.boxy .round { background: var(--card); border: 1px solid var(--line); }
+body.boxy .round.primary { background: var(--ink); color: var(--fog); border: 0; }
+body.boxy .round.primary:hover { background: var(--ink-2); }
+
+/* sliders: a flat box with a filled part and a thin marker, like "SPEED, KM 45/60" */
+body.boxy input[type=range] { height: 2.3rem; overflow: hidden; background: var(--field); }
+body.boxy input[type=range]::-webkit-slider-runnable-track { height: 2.3rem; background: transparent; }
+body.boxy input[type=range]::-webkit-slider-thumb { width: 3px; height: 2.3rem; margin-top: 0; border: 0; background: var(--ink); box-shadow: -2000px 0 0 2000px var(--fill-bar); }
+body.boxy input[type=range]:active::-webkit-slider-thumb { transform: none; }
+body.boxy input[type=range]::-moz-range-track { height: 2.3rem; background: var(--field); }
+body.boxy input[type=range]::-moz-range-progress { height: 2.3rem; background: var(--fill-bar); }
+body.boxy input[type=range]::-moz-range-thumb { width: 3px; height: 2.3rem; border: 0; background: var(--ink); }
+body.boxy:not(.dark) .banner .chip.live { background: rgba(255, 255, 255, 0.1); color: #fff; }
