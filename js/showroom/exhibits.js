@@ -215,7 +215,7 @@ function hatch() {
 // Drawn like a not-yet-built item on a plan: dashed edges, every face filled with thin diagonal lines, and the body
 // see-through so its hidden edges show faintly behind it. The lines are fixed to the machine (they turn with it).
 // ink = one soft grey for the dashed edges and the side hatching (light mode), darkInk = the same in dark mode
-export const COMING = { fill: 0.9, dash: 0.2, gap: 0.13, period: 0.75, hidden: 0.3, ink: 0xa4a8ad, darkInk: 0x707070 };
+export const COMING = { fill: 0.9, dash: 0.2, gap: 0.13, period: 1.2, hidden: 0.3, ink: 0xa4a8ad, darkInk: 0x707070 };
 const linearRGB = (hex) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
 
 /** Shared settings of one machine's hatching: the stripes are laid out in the machine's own space. */
@@ -239,7 +239,7 @@ function hatchFill(mat, space) {
       float hl = gl_FrontFacing ? (1.0 - smoothstep(0.03, 0.03 + hw * 1.2, hd)) * side : 0.0;   // faces you see only
       float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
       vec3 hink = lum > 0.5 ? ${linearRGB(COMING.ink)} : ${linearRGB(COMING.darkInk)};
-      diffuseColor.rgb = mix(diffuseColor.rgb, hink, hl * 0.75);
+      diffuseColor.rgb = mix(diffuseColor.rgb, hink, hl * 0.375);
       diffuseColor.a = mix(diffuseColor.a, min(1.0, diffuseColor.a * 1.5), hl);`);
   };
 }
