@@ -14,6 +14,9 @@ export const STUDIO = {
   tick: 0x8c8a85,
 };
 
+// Dark mode: a near-black studio (like a night road), floor and horizon the same colour again.
+export const STUDIO_DARK = { top: 0x2b2b2b, horizon: 0x1d1d1d, floor: 0x1d1d1d };
+
 export function createStage(host) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -49,13 +52,15 @@ export function createStage(host) {
   // ---- floor: an unlit plane in the horizon colour (fog melts it into the backdrop) + a shadow catcher on top
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: STUDIO.floor }));
   floor.rotation.x = -Math.PI / 2;
+  floor.material.userData.themeSkip = true;              // the studio sets its own dark colours (setDark)
   scene.add(floor);
   const catcher = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.16 }));
   catcher.rotation.x = -Math.PI / 2; catcher.position.y = 0.002; catcher.receiveShadow = true;
   scene.add(catcher);
 
   // ---- light: soft sky fill, one key light that casts the shadow, a rim light from behind
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xd4d8de, 0.95));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xd4d8de, 0.95);
+  scene.add(hemi);
   const key = new THREE.DirectionalLight(0xffffff, 1.9);
   key.position.set(-9, 18, 11);
   key.castShadow = true;
@@ -97,6 +102,15 @@ export function createStage(host) {
       catcher.scale.setScalar(Math.max(1, s / 12) * 1.4);
     },
     setFog(near, far) { scene.fog.near = near; scene.fog.far = far; },
+    /** Light grey studio or near-black studio. */
+    setDark(dark) {
+      const s = dark ? STUDIO_DARK : STUDIO;
+      sky.material.uniforms.top.value.setHex(s.top); sky.material.uniforms.horizon.value.setHex(s.horizon);
+      floor.material.color.setHex(s.floor); scene.fog.color.setHex(s.horizon);
+      hemi.groundColor.setHex(dark ? 0x262626 : 0xd4d8de); hemi.intensity = dark ? 0.75 : 0.95;
+      rim.intensity = dark ? 1.3 : 0.7;
+      key.intensity = dark ? 1.35 : 1.9;
+    },
     render() {
       sky.position.copy(camera.position);
       floor.position.set(camera.position.x, 0, camera.position.z);
@@ -139,6 +153,7 @@ export function makePlinth(R = 6.4) {
 
   // degree scale: 180 ticks, every 15th long (like the arc scales in the references)
   const ink = new THREE.MeshBasicMaterial({ color: STUDIO.tick });
+  clay.userData.themeDark = 0x2b2b2b; edge.userData.themeDark = 0x222222; ink.userData.themeDark = 0x9a9a9a; // dark mode: road and its markings
   const n = 180, tick = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.03, 1), ink, n);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
   for (let i = 0; i < n; i++) {

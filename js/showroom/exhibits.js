@@ -105,6 +105,7 @@ function makeTryControls(parent) {
   const hand = M(new THREE.MeshStandardMaterial({ color: HAND, roughness: 0.45, metalness: 0.05, emissive: HAND, emissiveIntensity: 0.3, transparent: true }));
   const soft = M(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, transparent: true }));
   const ink = M(new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.6, transparent: true }));
+  soft.userData.themeSkip = true; ink.userData.themeDark = 0xcfcfcf;   // dark mode: white track, light marks
   const hit = M(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false, side: THREE.DoubleSide }));
   const ctl = new THREE.Group(); ctl.visible = false; parent.add(ctl);
 

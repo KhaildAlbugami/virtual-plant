@@ -12,6 +12,7 @@ import { BUILDERS } from '../equipment.js';
 import { createPlant, BASE } from './plant.js';
 import { createDashboard } from './dashboard.js';
 import { loadBladeData } from '../bladeModel.js';
+import { themeObject } from './theme.js';
 import { TYPES } from '../catalog.js';
 import { SITES } from '../sites.js';
 
@@ -127,11 +128,23 @@ function build(slot, dev = slot.dev || deviceFor(slot.kind)) {
   slot.plinth.spin.add(slot.item.group);
   slot.plinth.group.visible = false;
   stage.scene.add(slot.plinth.group);
+  if (state.dark) themeObject(slot.plinth.group, true);
   return slot;
 }
 
 const state = { mode: 'showroom', i: 0, busy: false, open: 0, openTarget: 0, auto: true, vel: 0, drag: null, spinAngle: -0.5, hover: null, selected: null,
-  tryOn: false, tryE: 0, ctlDrag: null, ctlHot: null, inc: 0, p: 0, autoBefore: true };
+  tryOn: false, tryE: 0, ctlDrag: null, ctlHot: null, inc: 0, p: 0, autoBefore: true, dark: false };
+
+// ---------------------------------------------------------------- dark mode (button in the top bar, key D, remembered)
+function setDark(dark) {
+  state.dark = dark;
+  document.body.classList.toggle('dark', dark);
+  stage.setDark(dark);
+  themeObject(stage.scene, dark);
+  const b = $('#btnTheme'); if (b) { b.setAttribute('aria-pressed', dark); b.setAttribute('aria-label', dark ? 'Light mode' : 'Dark mode'); }
+  try { localStorage.setItem('sr.theme', dark ? 'dark' : 'light'); } catch {}
+}
+const toggleDark = () => setDark(!state.dark);
 
 // camera = orbit around a target; the plant view is far away and higher up
 const cam = { tx: 0, ty: 2.2, tz: 0, dist: 34, az: 0.66, el: 0.24 };
@@ -776,6 +789,7 @@ $('#btnPrev').onclick = () => go(-1);
 document.querySelectorAll('.modes button').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
 const full = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen());
 $('#btnFull').onclick = full;
+$('#btnTheme').onclick = toggleDark;
 $('#btnKeys').onclick = () => { const k = $('#keys'); k.hidden = !k.hidden; $('#btnKeys').setAttribute('aria-expanded', !k.hidden); };
 addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, textarea')) return;
@@ -794,6 +808,7 @@ addEventListener('keydown', (e) => {
   else if (k === '3') setMode('dashboard');
   else if (k === 'o') toggleOpen();
   else if (k === 't') toggleTry();
+  else if (k === 'd') toggleDark();
   else if (k === ' ') { e.preventDefault(); state.auto = !state.auto; }
   else if (k === 'f') full();
   else if (k === 'h') document.body.classList.toggle('clean');
@@ -880,6 +895,7 @@ function loop() {
 }
 
 // ---------------------------------------------------------------- opening: lights rise, the camera glides in, the cards follow
+try { if (localStorage.getItem('sr.theme') === 'dark') setDark(true); } catch {}
 const first = build(slots[0]);
 first.plinth.group.visible = true;
 first.item.enter();
@@ -896,4 +912,4 @@ tween(2.4, (k) => {
 await wait(900);
 showShowroomCards(true);
 
-window.__showroom = { state, slots, cam, stage, plant, dash, go, goTo, openKind, toggleOpen, setMode, toggleTry };
+window.__showroom = { state, slots, cam, stage, plant, dash, go, goTo, openKind, toggleOpen, setMode, toggleTry, setDark };
