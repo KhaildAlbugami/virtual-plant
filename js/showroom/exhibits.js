@@ -215,7 +215,8 @@ function hatch() {
 // Drawn like a not-yet-built item on a plan: dashed edges, every face filled with thin diagonal lines, and the body
 // see-through so its hidden edges show faintly behind it. The lines are fixed to the machine (they turn with it).
 // ink = one soft grey for the dashed edges and the side hatching (light mode), darkInk = the same in dark mode
-export const COMING = { fill: 0.9, dash: 0.2, gap: 0.13, period: 1.2, hidden: 0.3, ink: 0xa4a8ad, darkInk: 0x707070 };
+// fill 1 = the body is solid (not see-through), so no hidden edges either; line = the dashed edges are half see-through
+export const COMING = { fill: 1, line: 0.5, dash: 0.2, gap: 0.13, period: 1.2, hidden: 0, ink: 0xa4a8ad, darkInk: 0x707070 };
 const linearRGB = (hex) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
 
 /** Shared settings of one machine's hatching: the stripes are laid out in the machine's own space. */
@@ -279,11 +280,12 @@ function drawn(geos, { hatched = false, repeat = [8, 3], fill = 0.94, angle = 28
   if (hidden) g.add(hidden);
   const total = edges.attributes.position.count;
   return {
-    g, fillMat, lineMat, outMat, total, fillBase: fill,
+    g, fillMat, lineMat, outMat, total, fillBase: fill, lineBase: space ? COMING.line : 1,
     draw(u) { const n = Math.floor((total * Math.max(0, Math.min(1, u))) / 2) * 2; edges.setDrawRange(0, n); lines.visible = n > 0; if (hidden) hidden.visible = n > 0; },
     sync() {
       // coming soon: no solid outline (dashed lines only); hidden edges follow the visible ones, faintly
-      outMat.opacity = (hidMat ? 0 : 1) * lineMat.opacity * Math.min(1, fillMat.opacity / fill); outline.visible = outMat.opacity > 0.01;
+      outMat.opacity = (hidMat ? 0 : 1) * lineMat.opacity * Math.min(1, fillMat.opacity / fill);
+      if (hidden) hidden.visible = COMING.hidden > 0 && lines.visible; outline.visible = outMat.opacity > 0.01;
       if (hidMat) hidMat.opacity = lineMat.opacity * COMING.hidden;
     },
     dispose() { geo.dispose(); edges.dispose(); fillMat.map?.dispose(); fillMat.dispose(); lineMat.dispose(); hidMat?.dispose(); outMat.dispose(); },
@@ -387,7 +389,7 @@ export function transformerExhibit({ coming = true } = {}) {
       const k = ease(e);
       for (const p of shell) {
         p.g.position.x = 4.3 * k;
-        p.lineMat.opacity = 1 - 0.45 * k;
+        p.lineMat.opacity = p.lineBase * (1 - 0.45 * k);
         p.fillMat.opacity = Math.min(p.fillMat.opacity, p.fillBase * (1 - 0.45 * k));
       }
       const show = e > 0.01;
@@ -502,7 +504,7 @@ export function pencilExhibit(build, params = {}, { half = false, plantScale = 1
         const u = Math.max(0, Math.min(1, (drawT - 0.1 - i * 0.14) / 0.5));
         for (const ed of b.edges) { const n = Math.floor((ed.attributes.position.count * u) / 2) * 2; ed.setDrawRange(0, n); }
         const f = Math.max(0, Math.min(1, (drawT - 0.35 - i * 0.14) / 0.5));
-        b.lineMat.opacity = u > 0 ? 1 : 0;
+        b.lineMat.opacity = u > 0 ? (space ? COMING.line : 1) : 0;
         b.fillMat.opacity = FILL * f;
         b.outMat.opacity = space ? 0 : f;                     // coming soon: dashed lines only, no solid outline
         if (b.hidMat) b.hidMat.opacity = COMING.hidden * f;
