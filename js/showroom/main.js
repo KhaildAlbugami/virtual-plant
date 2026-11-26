@@ -130,7 +130,8 @@ function build(slot, dev = slot.dev || deviceFor(slot.kind)) {
   return slot;
 }
 
-const state = { mode: 'showroom', i: 0, busy: false, open: 0, openTarget: 0, auto: true, vel: 0, drag: null, spinAngle: -0.5, hover: null, selected: null };
+const state = { mode: 'showroom', i: 0, busy: false, open: 0, openTarget: 0, auto: true, vel: 0, drag: null, spinAngle: -0.5, hover: null, selected: null,
+  tryOn: false, tryE: 0, ctlDrag: null, ctlHot: null, inc: 0, p: 0, autoBefore: true };
 
 // camera = orbit around a target; the plant view is far away and higher up
 const cam = { tx: 0, ty: 2.2, tz: 0, dist: 34, az: 0.66, el: 0.24 };
@@ -200,7 +201,7 @@ function cardHTML(ex) {
       <div class="maps rise" style="--i:4">${ex.maps.map((m) => `<div>${MAP_ICON}${esc(m)}</div>`).join('')}</div>
       <ul class="nums rise" style="--i:5">${ex.numbers.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>
       <p class="wait rise" style="--i:5">The colours come when the model answers: change an input and it replies in about 0.2 s.</p>
-      <div class="actions rise" style="--i:6"><button class="btn hand" id="btnOpen">${esc(open)}<kbd>O</kbd></button></div>
+      <div class="actions rise" style="--i:6"><button class="btn hand" id="btnTry">Try it<kbd>T</kbd></button><button class="btn ghost" id="btnOpen">${esc(open)}<kbd>O</kbd></button></div>
     </div>`;
   }
   return `<div class="card pencil">
@@ -287,6 +288,8 @@ async function hideCards() {
 }
 function wireCard() {
   const o = $('#btnOpen'); if (o) o.onclick = () => toggleOpen();
+  const tb = $('#btnTry'); if (tb) tb.onclick = () => toggleTry();
+  const rb = $('#btnUsual'); if (rb) rb.onclick = () => { const b = tryBlade(); state.inc = b.start.angle - b.bladeInletAngle; state.p = b.simPressure; applyInputs(); };
   document.querySelectorAll('#card [data-dev]').forEach((b) => (b.onclick = () => toShowroom(plant.byId.get(b.dataset.dev))));
   const d = $('#btnDeselect'); if (d) d.onclick = () => selectDevice(null);
 }
@@ -371,6 +374,7 @@ const go = (dir) => goTo((state.i + dir + slots.length) % slots.length, dir);
 async function goTo(index, dir) {
   if (state.busy || state.mode !== 'showroom' || index === state.i) return;
   if (!dir) { const d = (index - state.i + slots.length) % slots.length; dir = d <= slots.length / 2 ? 1 : -1; }
+  if (state.tryOn) await endTry(false);
   state.busy = true;
   const from = slots[state.i], to = build(slots[index]);
   const side = sideways().multiplyScalar(30);
@@ -396,6 +400,7 @@ async function goTo(index, dir) {
 }
 async function toggleOpen() {
   if (state.busy || state.mode !== 'showroom') return;
+  if (state.tryOn) await endTry(true);
   const item = slots[state.i].item, ex = slots[state.i].ex;
   state.openTarget = state.openTarget ? 0 : 1;
   const btn = $('#btnOpen');
@@ -411,6 +416,190 @@ async function toggleOpen() {
 function resetExhibit(s) {
   s.item.group.scale.setScalar(1); s.item.group.position.set(0, 0, 0); s.item.group.rotation.y = 0;
   s.plinth.setFade(1); s.plinth.group.position.set(0, 0, 0);
+}
+
+// ---------------------------------------------------------------- try it: inputs on the machine, answers as instruments
+// Preview: the instruments show real answers of the team's performance model (precomputed grid, read instantly).
+// The coloured airflow inside the machine (the 3D map model) is the next step.
+const INC = 6;                                            // dial travel: +-6 degrees from the blade's design angle
+const tryBlade = () => data.blades.find((b) => b.machine === slots[state.i].ex.id) || data.blades[0];
+const pRange = (b) => [b.perf.pressures[0], b.perf.pressures[b.perf.pressures.length - 1]];
+// turntable angle that shows the intake (left) and the outlet rail (front) together
+const trySpin = () => nearestAngle(cam.az + Math.PI / 2 - 0.8, state.spinAngle);
+
+function tryCardHTML(ex) {
+  return `<div class="card try">
+    <span class="chip live rise" style="--i:1"><i></i>Try it · preview</span>
+    <p class="q rise" style="--i:2">Turn the green ring at the intake, slide the green rail at the outlet. The model answers as you move.</p>
+    <div class="tin rise" style="--i:3"><span><i class="tdot"></i>Air arrives at</span><b id="tvA">–</b><small id="tvA2"></small></div>
+    <div class="tin rise" style="--i:3"><span><i class="tdot"></i>Exit pressure</span><b id="tvP">–</b><small id="tvP2"></small></div>
+    <p class="t-trust rise" id="tvW" style="--i:4"></p>
+    <p class="fine rise" style="--i:5">Preview. The gauges are real answers from the team's performance model.
+      The coloured airflow inside the machine comes in the next step. The arrows lean 4 times more than the air, so you can see the change.</p>
+    <div class="actions rise" style="--i:6"><button class="btn hand" id="btnTry">Done<kbd>T</kbd></button><button class="btn ghost" id="btnUsual">Usual settings</button></div>
+  </div>`;
+}
+function instHTML() {
+  const ticks = Array.from({ length: 13 }, (_, k) => {
+    const a = Math.PI * (1 - k / 12), r0 = 50, r1 = k % 3 ? 53 : 57;
+    return `M${60 + r0 * Math.cos(a)} ${62 - r0 * Math.sin(a)}L${60 + r1 * Math.cos(a)} ${62 - r1 * Math.sin(a)}`;
+  }).join('');
+  const stops = [[0, '#34125a'], [0.25, '#3b528b'], [0.5, '#21918c'], [0.75, '#5ec962'], [1, '#fde725']];
+  const dial = Array.from({ length: 10 }, (_, k) => { const a = (k / 10) * Math.PI * 2; return `M${30 + 22 * Math.cos(a)} ${30 + 22 * Math.sin(a)}L${30 + 25 * Math.cos(a)} ${30 + 25 * Math.sin(a)}`; }).join('');
+  return `<div class="inst-c">
+    <div class="inst-h"><span class="chip live"><i></i>The model's answer</span><span>at the inputs you set on the machine</span></div>
+    <div class="inst-row">
+      <figure class="i-loss"><svg class="gauge" viewBox="0 0 120 72">
+          <defs><linearGradient id="ig-loss" x1="0" x2="1">${stops.map(([t, c]) => `<stop offset="${t}" stop-color="${c}"/>`).join('')}</linearGradient></defs>
+          <path d="M14 62 A46 46 0 0 1 106 62" class="g-track"/>
+          <path d="M14 62 A46 46 0 0 1 106 62" class="g-val" stroke="url(#ig-loss)" pathLength="1"/>
+          <path d="${ticks}" class="g-ticks"/>
+          <line class="g-needle" x1="60" y1="62" x2="60" y2="22"/><circle cx="60" cy="62" r="3.2" class="g-hub"/></svg>
+        <figcaption><b id="ivL">–</b><span>of the energy is lost</span></figcaption></figure>
+      <figure class="i-ang"><svg viewBox="0 0 60 60" class="ang">
+          <circle cx="30" cy="30" r="25" class="a-ring"/><path d="${dial}" class="g-ticks"/>
+          <line x1="8" y1="30" x2="52" y2="30" class="a-axis"/>
+          <g id="ivArrow"><line x1="30" y1="30" x2="50" y2="30" class="a-arrow"/><path d="M45 25.5 L51 30 L45 34.5" class="a-arrow"/></g></svg>
+        <figcaption><b id="ivA">–</b><span>the air leaves at</span></figcaption></figure>
+      <figure class="i-mach"><div class="mach"><div class="segs"></div><span class="sound" title="Speed of sound"></span></div>
+        <div class="mach-l"><span>0</span><span>speed of sound</span></div>
+        <figcaption><b id="ivM">–</b><span>speed of the air leaving</span></figcaption></figure>
+      <figure class="i-shock"><div class="chord"><span class="blade"></span><span class="mark"></span></div>
+        <div class="mach-l"><span>front of the blade</span><span class="back">back</span></div>
+        <figcaption><b id="ivS">–</b><span id="ivS2">where the shock sits</span></figcaption></figure>
+    </div>
+  </div>`;
+}
+function tagsHTML() {
+  return `<div class="ttag" id="tagD"><span class="stem"></span><span class="lab"><b>Air angle</b><em id="tgA">–</em></span></div>
+    <div class="ttag right" id="tagR"><span class="stem"></span><span class="lab"><b>Exit pressure</b><em id="tgP">–</em></span></div>`;
+}
+
+let answer = null;
+function applyInputs() {
+  const b = tryBlade(), [p0, p1] = pRange(b);
+  state.inc = clamp(state.inc, -INC, INC);
+  state.p = clamp(state.p, p0, p1);
+  const angle = b.bladeInletAngle + state.inc;
+  answer = data.performance(b, angle, state.p);
+  const warn = data.warnings(b, angle, state.p, answer);
+  slots[state.i].item.tryCtl?.set(state.inc / INC, (state.p - p0) / (p1 - p0));
+  const sgn = (v) => (v > 0.04 ? '+' : v < -0.04 ? '−' : '±');
+  const incTxt = `${sgn(state.inc)}${Math.abs(state.inc).toFixed(1)}°`;
+  const set = (id, v) => { const n = document.getElementById(id); if (n) n.textContent = v; };
+  set('tvA', `${angle.toFixed(1)}°`); set('tvA2', `${incTxt} from the blade's design angle`);
+  set('tvP', `${(state.p / 1000).toFixed(1)} kPa`);
+  set('tvP2', Math.abs(state.p - b.simPressure) < 500 ? 'its usual pressure' : `usual ${(b.simPressure / 1000).toFixed(0)} kPa`);
+  set('tgA', incTxt); set('tgP', `${(state.p / 1000).toFixed(0)} kPa`);
+  const w = $('#tvW');
+  if (w) { w.className = `t-trust ${warn.length ? 'twarn' : 'tok'}`; w.textContent = warn.length ? warn[0] : 'Inside what the model was trained on.'; }
+}
+
+async function startTry() {
+  const s = slots[state.i];
+  if (!s.item.tryCtl || state.busy) return;
+  if (state.openTarget) await toggleOpen();
+  state.busy = true;
+  const b = tryBlade();
+  state.inc = b.start.angle - b.bladeInletAngle; state.p = b.simPressure;
+  state.tryOn = true; state.autoBefore = state.auto; state.auto = false; state.vel = 0;
+  $('#inst').innerHTML = instHTML(); $('#inst').hidden = false;
+  $('#tryTags').innerHTML = tagsHTML();
+  document.body.classList.add('trying');
+  springs.clear();
+  applyInputs();
+  swapCards(titleHTML(s.ex, state.i), tryCardHTML(s.ex)).then(() => { wireCard(); applyInputs(); });
+  const a0 = state.spinAngle, a1 = trySpin(), c0 = { ...cam }, f = frame(s.item, 0);
+  await tween(1.2, (k) => {
+    state.spinAngle = lerp(a0, a1, k); state.tryE = k;
+    cam.el = lerp(c0.el, 0.2, k); cam.dist = lerp(c0.dist, f.dist + (innerWidth < 900 ? 12 : -1.5), k); cam.ty = lerp(c0.ty, f.ty + 0.35, k);
+  });
+  requestAnimationFrame(() => $('#inst').classList.add('in'));
+  state.busy = false;
+}
+async function endTry(showCards = true) {
+  if (!state.tryOn) return;
+  const s = slots[state.i];
+  state.tryOn = false; state.ctlDrag = null; setHot(null);
+  document.body.classList.remove('trying');
+  $('#inst').classList.remove('in');
+  const c0 = { ...cam }, f = frame(s.item, 0), e0 = state.tryE;
+  if (showCards) swapCards(titleHTML(s.ex, state.i), cardHTML(s.ex)).then(wireCard);
+  await tween(0.7, (k) => { state.tryE = e0 * (1 - k); cam.el = lerp(c0.el, 0.24, k); cam.dist = lerp(c0.dist, f.dist, k); cam.ty = lerp(c0.ty, f.ty, k); });
+  $('#inst').hidden = true; $('#tryTags').innerHTML = '';
+  state.auto = state.autoBefore;
+}
+const toggleTry = () => { if (state.mode !== 'showroom') return; return state.tryOn ? endTry(true) : startTry(); };
+
+// grabbing the dial or the rail
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+function pointerRay(e) { ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ptr, camera); }
+function ctlHit(e) {
+  const c = slots[state.i].item.tryCtl;
+  if (!c || !e || state.tryE < 0.9) return null;
+  pointerRay(e);
+  const h = ray.intersectObjects(c.pickables, false)[0];
+  return h ? c.which(h.object) : null;
+}
+function setHot(h) {
+  state.ctlHot = h;
+  slots[state.i].item.tryCtl?.setHot(h);
+  cv.style.cursor = state.ctlDrag ? 'grabbing' : h ? 'grab' : state.tryOn ? 'default' : '';
+}
+function dragCtl(e) {
+  const c = slots[state.i].item.tryCtl, b = tryBlade();
+  pointerRay(e);
+  if (state.ctlDrag === 'dial') {
+    const h = ray.intersectObject(c.dialPlane, false)[0];
+    if (h) state.inc = c.dialValue(h.point) * INC;
+  } else {
+    // the rail: nearest point along its on-screen line
+    const A = screenOf(c.railA), B = screenOf(c.railB);
+    const vx = B.x - A.x, vy = B.y - A.y, u = clamp(((e.clientX - A.x) * vx + (e.clientY - A.y) * vy) / (vx * vx + vy * vy), 0, 1);
+    const [p0, p1] = pRange(b);
+    state.p = p0 + u * (p1 - p0);
+  }
+  applyInputs();
+}
+
+// instruments move like instruments: springs with one small overshoot
+const springs = new Map();
+function spring(key, target, dt) {
+  const s = springs.get(key) || { x: target, v: 0 };
+  s.v += (170 * (target - s.x) - 17 * s.v) * dt; s.x += s.v * dt;
+  springs.set(key, s);
+  return s.x;
+}
+const LOSS_MAX = 0.12;
+function updateTry(dt) {
+  const tags = $('#tryTags');
+  if (!state.tryOn && !tags.childElementCount) return;
+  const c = slots[state.i].item.tryCtl;
+  // tags beside the two knobs
+  if (c) {
+    const o = Math.min(1, Math.max(0, (state.tryE - 0.6) / 0.4));
+    for (const [id, obj] of [['#tagD', c.knobD], ['#tagR', c.knobR]]) {
+      const el = $(id); if (!el) continue;
+      const p = screenOf(obj);
+      el.style.opacity = o; el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      el.classList.toggle('hot', state.ctlHot === (id === '#tagD' ? 'dial' : 'rail'));
+    }
+  }
+  if (!answer || $('#inst').hidden) return;
+  dt = Math.min(dt, 1 / 30);
+  const loss = spring('l', Math.max(0, answer.pressure_loss), dt), ang = spring('a', answer.outlet_flow_angle_deg, dt);
+  const mach = spring('m', answer.outlet_mach_number, dt), shock = spring('s', answer.shock_position, dt);
+  const u = clamp(loss / LOSS_MAX, 0, 1), q = (s) => $('#inst').querySelector(s);
+  q('.g-needle').setAttribute('transform', `rotate(${(-90 + 180 * u).toFixed(2)} 60 62)`);
+  q('.g-val').style.strokeDashoffset = (1 - u).toFixed(4);
+  q('#ivArrow').setAttribute('transform', `rotate(${(-ang).toFixed(2)} 30 30)`);
+  q('.segs').style.setProperty('--fill', clamp(mach / 1.2, 0, 1).toFixed(4));
+  q('.chord .mark').style.left = `${(clamp(shock, 0, 1.4) / 1.4) * 100}%`;
+  q('#ivL').textContent = `${(Math.max(0, answer.pressure_loss) * 100).toFixed(1)}%`;
+  q('#ivA').textContent = `${answer.outlet_flow_angle_deg.toFixed(1)}°`;
+  q('#ivM').textContent = `${answer.outlet_mach_number.toFixed(2)} × sound`;
+  q('#ivS').textContent = `${(answer.shock_position * 100).toFixed(0)}%`;
+  q('#ivS2').textContent = answer.shock_position > 1 ? 'past the back of the blade: where the shock sits' : 'along the blade: where the shock sits';
 }
 
 // ---------------------------------------------------------------- mode changes (one continuous camera)
@@ -532,6 +721,7 @@ async function dashboardToPlant(stay = true) {
 
 async function setMode(mode, dev) {
   if (state.busy || (mode === state.mode && !dev)) return;
+  if (state.tryOn) await endTry(false);
   state.busy = true;
   try {
     // every change goes through the plant; the plant's own cards show only when the plant is where we stop
@@ -590,25 +780,42 @@ $('#btnKeys').onclick = () => { const k = $('#keys'); k.hidden = !k.hidden; $('#
 addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, textarea')) return;
   const k = e.key.toLowerCase();
-  if (k === 'arrowright' || k === 'pagedown') { e.preventDefault(); go(1); }
+  if (state.tryOn && ['arrowright', 'arrowleft', 'arrowup', 'arrowdown'].includes(k)) {
+    e.preventDefault();
+    const b = tryBlade(), step = e.shiftKey ? 0.1 : 0.5;
+    if (k === 'arrowright') state.inc += step; else if (k === 'arrowleft') state.inc -= step;
+    else state.p += (k === 'arrowup' ? 1 : -1) * (e.shiftKey ? 200 : 1000);
+    applyInputs();
+  }
+  else if (k === 'arrowright' || k === 'pagedown') { e.preventDefault(); go(1); }
   else if (k === 'arrowleft' || k === 'pageup') { e.preventDefault(); go(-1); }
   else if (k === '1') setMode('plant');
   else if (k === '2') setMode('showroom');
   else if (k === '3') setMode('dashboard');
   else if (k === 'o') toggleOpen();
+  else if (k === 't') toggleTry();
   else if (k === ' ') { e.preventDefault(); state.auto = !state.auto; }
   else if (k === 'f') full();
   else if (k === 'h') document.body.classList.toggle('clean');
-  else if (k === 'escape') { $('#keys').hidden = true; if (state.mode === 'plant' && state.selected) selectDevice(null); }
+  else if (k === 'escape') { $('#keys').hidden = true; if (state.tryOn) endTry(true); if (state.mode === 'plant' && state.selected) selectDevice(null); }
 });
 
 const cv = $('#stage');
 const ndc = new THREE.Vector2();
 cv.addEventListener('pointerdown', (e) => {
+  if (state.tryOn) {
+    const h = ctlHit(e);
+    if (h) { state.ctlDrag = h; setHot(h); cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); dragCtl(e); }
+    return;
+  }
   state.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now() };
   cv.setPointerCapture(e.pointerId); cv.classList.add('drag');
 });
 cv.addEventListener('pointermove', (e) => {
+  if (state.tryOn) {
+    if (state.ctlDrag) dragCtl(e); else setHot(ctlHit(e));
+    return;
+  }
   if (!state.drag) {
     if (state.mode === 'plant' && !state.busy) {
       ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -627,6 +834,7 @@ cv.addEventListener('pointermove', (e) => {
   state.drag.x = e.clientX; state.drag.y = e.clientY; state.drag.t = now;
 });
 const endDrag = (e) => {
+  if (state.ctlDrag) { state.ctlDrag = null; cv.classList.remove('drag'); setHot(ctlHit(e)); return; }
   const d = state.drag; state.drag = null; cv.classList.remove('drag');
   if (d && e.type === 'pointerup' && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5 && state.mode === 'plant') {
     if (state.hover) clickDevice(state.hover); else if (state.selected) selectDevice(null);
@@ -650,7 +858,7 @@ function loop() {
   const dt = Math.min(clock.getDelta(), 0.05);
   t += dt;
   stepTweens(dt);
-  if (state.mode === 'showroom' && !state.drag && !state.busy) {
+  if (state.mode === 'showroom' && !state.drag && !state.busy && !state.tryOn) {
     const target = state.auto ? 0.1 : 0;
     state.vel += (target - state.vel) * Math.min(1, dt * 1.6);
     state.spinAngle += state.vel * dt;
@@ -659,6 +867,7 @@ function loop() {
     if (!s.item || !s.plinth.group.visible) continue;
     s.plinth.spin.rotation.y = state.spinAngle;
     s.item.setOpen(s === slots[state.i] ? state.open : 0);
+    s.item.tryCtl?.setShow(s === slots[state.i] ? state.tryE : 0);
     s.item.update(t, dt);
   }
   plant.update(t, dt);
@@ -666,6 +875,7 @@ function loop() {
   placeCamera();
   stage.render();
   updatePins();
+  updateTry(dt);
   requestAnimationFrame(loop);
 }
 
@@ -686,4 +896,4 @@ tween(2.4, (k) => {
 await wait(900);
 showShowroomCards(true);
 
-window.__showroom = { state, slots, cam, stage, plant, dash, go, goTo, openKind, toggleOpen, setMode };
+window.__showroom = { state, slots, cam, stage, plant, dash, go, goTo, openKind, toggleOpen, setMode, toggleTry };

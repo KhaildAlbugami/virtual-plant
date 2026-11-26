@@ -179,7 +179,7 @@ export function createPlant(SITE) {
     const b = new THREE.Box3().setFromObject(d.wrap), sz = b.getSize(new THREE.Vector3());
     d.radius = d.kind === 'overheadLine' ? 6 : Math.min(14, Math.max(sz.x, sz.z) / 2 + 1.2);
   }
-  // rings on the floor: colour under machines with a live model, orange under the one the pointer is on
+  // rings on the floor: colour under machines with a live model, green under the one the pointer is on
   const ringTex = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 256; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
   const liveTex = ringTex((g) => {
     const grd = g.createConicGradient(0, 128, 128);
@@ -187,7 +187,7 @@ export function createPlant(SITE) {
     g.strokeStyle = grd; g.lineWidth = 14; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke();
     g.globalAlpha = 0.16; g.fillStyle = grd; g.beginPath(); g.arc(128, 128, 105, 0, Math.PI * 2); g.fill();
   });
-  const hoverTex = ringTex((g) => { g.strokeStyle = '#ff6a1a'; g.lineWidth = 12; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 0.14; g.fillStyle = '#ff6a1a'; g.fill(); });
+  const hoverTex = ringTex((g) => { g.strokeStyle = '#17ad74'; g.lineWidth = 12; g.beginPath(); g.arc(128, 128, 112, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 0.14; g.fillStyle = '#17ad74'; g.fill(); });
   const ringGeo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   const liveRings = [];
   const addRing = (tex, d) => {
@@ -206,7 +206,7 @@ export function createPlant(SITE) {
     root, devices, groups, byId, center: new THREE.Vector3(0, BASE, 0), size: [W, D],
     /** Colour rings under the machines that have a live model. */
     markLive(list) { list.forEach((d) => liveRings.push(addRing(liveTex, d))); },
-    /** Orange ring under the machine the pointer is on (null = none). */
+    /** Green ring under the machine the pointer is on (null = none). */
     setHover(d) {
       hoverRing.removeFromParent();
       hoverRing.visible = !!d;

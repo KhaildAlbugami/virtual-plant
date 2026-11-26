@@ -65,9 +65,14 @@ export function compressorExhibit(blade) {
   const pin = (x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); comp.group.add(o); return o; };
   const pRow = pin(x0, 2.1, 0), pCasing = pin(3.9, 2.4, 0), pRotor = pin(6.2, 1.2, 0);
 
+  // ---- "try it": the inputs sit on the machine itself (green = your hand).
+  //   a dial ring just in front of the intake: drag it round to change the angle the air arrives at;
+  //   a slider rail at the outlet: drag it up or down to change the exit pressure; arrows show the incoming air.
+  const tryCtl = makeTryControls(comp.group);
+
   let e = 0, t0 = 0;
   return {
-    group, height: 3.3, openHeight: 5.6, plantScale: 0.91, plantYaw: Math.PI,
+    group, height: 3.3, openHeight: 5.6, plantScale: 0.91, plantYaw: Math.PI, tryCtl,
     pins: [
       { key: 'row', obj: pRow, kind: 'model', side: 'left' },
       { key: 'casing', obj: pCasing, kind: 'plain', side: 'right' },
@@ -82,10 +87,109 @@ export function compressorExhibit(blade) {
       const glow = ease((e - 0.45) / 0.45);
       rowMat.emissiveIntensity = 0.32 * glow;
       halo.material.opacity = 0.9 * glow;
+      tryCtl.update(t, dt);
       t0 = t;
     },
     enter() {},
-    dispose() { comp.dispose(); halo.geometry.dispose(); halo.material.dispose(); },
+    dispose() { comp.dispose(); halo.geometry.dispose(); halo.material.dispose(); tryCtl.dispose(); },
+  };
+}
+
+/** Dial at the intake + slider rail at the outlet, in the compressor body's own coordinates
+ *  (body along x: bellmouth lip at x = -1.2, radius 3; outlet flange at x = 9.2; skid top at y = -2.75, edge at z = 2.2). */
+function makeTryControls(parent) {
+  const HAND = 0x17ad74;
+  const geos = [], mats = [];
+  const G = (g) => (geos.push(g), g);
+  const M = (m) => (mats.push(m), m);
+  const hand = M(new THREE.MeshStandardMaterial({ color: HAND, roughness: 0.45, metalness: 0.05, emissive: HAND, emissiveIntensity: 0.3, transparent: true }));
+  const soft = M(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, transparent: true }));
+  const ink = M(new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.6, transparent: true }));
+  const hit = M(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false, side: THREE.DoubleSide }));
+  const ctl = new THREE.Group(); ctl.visible = false; parent.add(ctl);
+
+  // dial: ring in its own XY plane (top = +y), turned to face along the machine's axis
+  const R = 3.4, SWEEP = 1.1;                               // knob travels +-63 degrees round the top
+  const dial = new THREE.Group(); dial.position.x = -1.6; dial.rotation.y = Math.PI / 2; ctl.add(dial);
+  dial.add(new THREE.Mesh(G(new THREE.TorusGeometry(R, 0.035, 8, 180)), soft));
+  const arc = new THREE.Mesh(G(new THREE.TorusGeometry(R, 0.075, 10, 90, SWEEP * 2)), hand);
+  arc.rotation.z = Math.PI / 2 - SWEEP; dial.add(arc);
+  const tickG = G(new THREE.BoxGeometry(0.05, 1, 0.05));
+  for (let k = -6; k <= 6; k++) {
+    const a = Math.PI / 2 - (k / 6) * SWEEP, len = k === 0 ? 0.6 : k % 3 ? 0.22 : 0.36;
+    const m = new THREE.Mesh(tickG, k === 0 ? ink : hand);
+    m.scale.y = len; m.position.set(Math.cos(a) * (R + 0.12 + len / 2), Math.sin(a) * (R + 0.12 + len / 2), 0); m.rotation.z = a - Math.PI / 2;
+    dial.add(m);
+  }
+  const knobD = new THREE.Group(); dial.add(knobD);
+  knobD.add(new THREE.Mesh(G(new THREE.SphereGeometry(0.3, 24, 16)), hand));
+  const knobRing = new THREE.Mesh(G(new THREE.TorusGeometry(0.42, 0.045, 8, 40)), soft); knobD.add(knobRing);
+  const dialHit = new THREE.Mesh(G(new THREE.TorusGeometry(R, 0.6, 6, 90)), hit); dial.add(dialHit);
+  const dialPlane = new THREE.Mesh(G(new THREE.PlaneGeometry(4 * R, 4 * R)), hit); dial.add(dialPlane); // for drag maths only
+
+  // incoming air: three arrows in front of the intake, they lean with the angle (lean exaggerated 4x so you can see it)
+  const arrows = new THREE.Group(); arrows.position.x = -3.3; ctl.add(arrows);
+  const shaftG = G(new THREE.CylinderGeometry(0.05, 0.05, 1.3, 10).rotateZ(-Math.PI / 2));
+  const headG = G(new THREE.ConeGeometry(0.17, 0.4, 16).rotateZ(-Math.PI / 2));
+  const arrowList = [[1.15, 0], [-0.6, 1.0], [-0.6, -1.0]].map(([y, z]) => {
+    const a = new THREE.Group(); a.position.set(0, y, z);
+    const s = new THREE.Mesh(shaftG, hand); const h = new THREE.Mesh(headG, hand); h.position.x = 0.85;
+    a.add(s, h); arrows.add(a); return a;
+  });
+
+  // slider rail at the outlet, standing on the skid
+  const X = 8.6, Z = 2.05, Y0 = -2.75, Y1 = 2.6, LO = -2.1, HI = 2.15;   // knob travels LO..HI
+  const rail = new THREE.Group(); rail.position.set(X, 0, Z); ctl.add(rail);
+  const track = new THREE.Mesh(G(new THREE.CylinderGeometry(0.055, 0.055, Y1 - Y0, 12)), soft); track.position.y = (Y0 + Y1) / 2; rail.add(track);
+  const foot = new THREE.Mesh(G(new THREE.CylinderGeometry(0.32, 0.38, 0.12, 24)), soft); foot.position.y = Y0 + 0.06; rail.add(foot);
+  const cap = new THREE.Mesh(G(new THREE.SphereGeometry(0.1, 12, 8)), soft); cap.position.y = Y1; rail.add(cap);
+  const fill = new THREE.Mesh(G(new THREE.CylinderGeometry(0.085, 0.085, 1, 12).translate(0, 0.5, 0)), hand); fill.position.y = LO; rail.add(fill);
+  for (let k = 0; k <= 6; k++) {
+    const m = new THREE.Mesh(G(new THREE.BoxGeometry(k % 3 ? 0.22 : 0.36, 0.035, 0.035)), k % 3 ? soft : ink);
+    m.position.set(0, LO + ((HI - LO) * k) / 6, 0); rail.add(m);
+  }
+  const knobR = new THREE.Group(); rail.add(knobR);
+  knobR.add(new THREE.Mesh(G(new THREE.CylinderGeometry(0.3, 0.3, 0.34, 28)), hand));
+  const rRing = new THREE.Mesh(G(new THREE.TorusGeometry(0.31, 0.04, 8, 40)), soft); rRing.rotation.x = Math.PI / 2; rRing.position.y = 0.18; knobR.add(rRing);
+  const railHit = new THREE.Mesh(G(new THREE.CylinderGeometry(0.7, 0.7, Y1 - Y0 + 0.6, 10)), hit); railHit.position.y = (Y0 + Y1) / 2; rail.add(railHit);
+  const railA = new THREE.Object3D(); railA.position.y = LO; rail.add(railA);
+  const railB = new THREE.Object3D(); railB.position.y = HI; rail.add(railB);
+
+  let show = 0, inc = 0, pf = 0.5, hot = null, t0 = 0;
+  const setOpacity = (o) => { for (const m of [hand, soft, ink]) { m.opacity = o; m.depthWrite = o > 0.98; } };
+  return {
+    pickables: [dialHit, knobD.children[0], railHit, knobR.children[0]],
+    which: (obj) => (obj === dialHit || knobD.children.includes(obj) ? 'dial' : 'rail'),
+    dialPlane, dial, railA, railB, knobD, knobR,
+    /** angle from a point on the dial's plane (world): -1..1 of the travel */
+    dialValue(world) {
+      const p = dial.worldToLocal(world.clone());
+      let a = Math.atan2(p.y, p.x);
+      if (a < -Math.PI / 2) a += Math.PI * 2;                 // keep the bottom of the ring continuous
+      return Math.max(-1, Math.min(1, (Math.PI / 2 - a) / SWEEP));
+    },
+    /** inc = -1..1 (dial travel), p = 0..1 (rail travel) */
+    set(i, p) { inc = i; pf = p; },
+    setShow(v) { show = v; },
+    setHot(h) { hot = h; },
+    update(t) {
+      ctl.visible = show > 0.005;
+      if (!ctl.visible) return;
+      setOpacity(Math.min(1, show * 1.4));
+      const s = 0.85 + 0.15 * show;
+      dial.scale.setScalar(s); rail.scale.setScalar(s); arrows.scale.setScalar(show);
+      const a = Math.PI / 2 - inc * SWEEP;
+      knobD.position.set(Math.cos(a) * R, Math.sin(a) * R, 0);
+      const y = LO + (HI - LO) * pf;
+      knobR.position.y = y; fill.scale.y = Math.max(0.001, y - LO);
+      knobD.scale.setScalar(hot === 'dial' ? 1.22 : 1); knobR.scale.setScalar(hot === 'rail' ? 1.18 : 1);
+      hand.emissiveIntensity = 0.3 + (hot ? 0.15 : 0);
+      // arrows lean with the angle and drift into the intake
+      const k = ((t * 0.55) % 1);
+      arrowList.forEach((ar, n) => { ar.rotation.y = inc * (4 * 6 * Math.PI / 180); ar.position.x = -0.5 + ((k + n * 0.33) % 1) * 0.9; });
+      t0 = t;
+    },
+    dispose() { ctl.removeFromParent(); geos.forEach((g) => g.dispose()); mats.forEach((m) => m.dispose()); },
   };
 }
 
