@@ -214,35 +214,41 @@ function hatch() {
 // ---------------------------------------------------------------- "coming soon": a model that does not exist yet
 // Drawn like a not-yet-built item on a plan: dashed edges, every face filled with thin diagonal lines, and the body
 // see-through so its hidden edges show faintly behind it. The lines are fixed to the machine (they turn with it).
-export const COMING = { fill: 0.7, dash: 0.2, gap: 0.13, period: 0.5, hidden: 0.22 };
+// ink = one soft grey for the dashed edges and the side hatching (light mode), darkInk = the same in dark mode
+export const COMING = { fill: 0.9, dash: 0.2, gap: 0.13, period: 0.75, hidden: 0.3, ink: 0xa4a8ad, darkInk: 0x707070 };
+const linearRGB = (hex) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
 
 /** Shared settings of one machine's hatching: the stripes are laid out in the machine's own space. */
 export function hatchSpace() { return { uRootInv: { value: new THREE.Matrix4() }, uPeriod: { value: COMING.period } }; }
 
-/** Turns a paper fill material into a hatched one: thin diagonal lines in the ink colour that suits the paper
- *  (dark lines on light paper, light lines on dark paper, so it works in dark mode too). */
+/** Turns a paper fill material into a hatched one: thin diagonal lines on the SIDE faces only (tops and bottoms stay plain),
+ *  in the same soft grey as the dashed edges (picked from the paper colour, so it works in dark mode too). */
 function hatchFill(mat, space) {
   mat.customProgramCacheKey = () => 'hatch-fill';
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, space);
-    sh.vertexShader = 'uniform mat4 uRootInv;\nvarying vec3 vHP;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n vHP = (uRootInv * modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = 'uniform float uPeriod;\nvarying vec3 vHP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-      float hs = (vHP.x + vHP.y + vHP.z) / uPeriod;
+    sh.vertexShader = 'uniform mat4 uRootInv;\nvarying vec3 vHP;\nvarying vec3 vHN;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vHP = (uRootInv * modelMatrix * vec4(transformed, 1.0)).xyz;\n vHN = mat3(uRootInv * modelMatrix) * normal;');
+    sh.fragmentShader = 'uniform float uPeriod;\nvarying vec3 vHP;\nvarying vec3 vHN;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 hn = normalize(vHN);
+      vec3 ht = normalize(vec3(hn.z, 0.0, -hn.x) + vec3(1e-5));                  // along the wall, so every wall leans the same way
+      float hs = (dot(vHP, ht) + vHP.y) / uPeriod;
       float hd = min(fract(hs), 1.0 - fract(hs));
       float hw = fwidth(hs);
-      float hl = gl_FrontFacing ? 1.0 - smoothstep(0.03, 0.03 + hw * 1.2, hd) : 0.0;   // stripes on the faces you see only
+      float side = 1.0 - smoothstep(0.45, 0.6, abs(hn.y));                          // walls yes, tops and bottoms no
+      float hl = gl_FrontFacing ? (1.0 - smoothstep(0.03, 0.03 + hw * 1.2, hd)) * side : 0.0;   // faces you see only
       float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-      vec3 hink = lum > 0.5 ? diffuseColor.rgb * 0.55 : mix(diffuseColor.rgb, vec3(1.0), 0.5);
-      diffuseColor.rgb = mix(diffuseColor.rgb, hink, hl * 0.6);
+      vec3 hink = lum > 0.5 ? ${linearRGB(COMING.ink)} : ${linearRGB(COMING.darkInk)};
+      diffuseColor.rgb = mix(diffuseColor.rgb, hink, hl * 0.75);
       diffuseColor.a = mix(diffuseColor.a, min(1.0, diffuseColor.a * 1.5), hl);`);
   };
 }
 
 /** Dashed ink for the edges of a coming-soon part, plus a faint copy that shows only where the edge is hidden. */
 function comingLines(edges, scale = 1, opacity = 1) {
-  const front = new THREE.LineDashedMaterial({ color: PENCIL.ink, dashSize: COMING.dash / scale, gapSize: COMING.gap / scale, transparent: true, opacity, fog: false, toneMapped: false });
-  const back = front.clone(); back.depthFunc = THREE.GreaterDepth; back.depthWrite = false;
+  const front = new THREE.LineDashedMaterial({ color: COMING.ink, dashSize: COMING.dash / scale, gapSize: COMING.gap / scale, transparent: true, opacity, fog: false, toneMapped: false });
+  front.userData.themeDark = COMING.darkInk;
+  const back = front.clone(); back.depthFunc = THREE.GreaterDepth; back.depthWrite = false; back.userData.themeDark = COMING.darkInk;
   const lines = new THREE.LineSegments(edges, front), hidden = new THREE.LineSegments(edges, back);
   lines.computeLineDistances();
   lines.renderOrder = 1; hidden.renderOrder = 2;
@@ -437,10 +443,11 @@ export function pencilExhibit(build, params = {}, { half = false, plantScale = 1
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, fog: false, toneMapped: false });
     if (space) hatchFill(fillMat, space);
     const lineMat = space
-      ? new THREE.LineDashedMaterial({ color: PENCIL.ink, dashSize: COMING.dash / s, gapSize: COMING.gap / s, transparent: true, opacity: 0, fog: false, toneMapped: false })
+      ? new THREE.LineDashedMaterial({ color: COMING.ink, dashSize: COMING.dash / s, gapSize: COMING.gap / s, transparent: true, opacity: 0, fog: false, toneMapped: false })
       : new THREE.LineBasicMaterial({ color: PENCIL.ink, transparent: true, opacity: 0, fog: false, toneMapped: false });
+    if (space) lineMat.userData.themeDark = COMING.darkInk;
     const hidMat = space ? lineMat.clone() : null;
-    if (hidMat) { hidMat.depthFunc = THREE.GreaterDepth; hidMat.depthWrite = false; }
+    if (hidMat) { hidMat.depthFunc = THREE.GreaterDepth; hidMat.depthWrite = false; hidMat.userData.themeDark = COMING.darkInk; }
     const outMat = new THREE.MeshBasicMaterial({ color: PENCIL.ink, side: THREE.BackSide, transparent: true, opacity: 0, fog: false, toneMapped: false, depthWrite: false });
     outMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normal * ${outWidth.toFixed(4)};`); };
     bands.push({ fillMat, lineMat, hidMat, outMat, edges: [] });
