@@ -211,28 +211,76 @@ function hatch() {
   return hatchTex;
 }
 
-/** One drawn part: paper fill (hides the lines behind it, like an illustration) + ink edges that can be drawn on. */
-function drawn(geos, { hatched = false, repeat = [8, 3], fill = 0.94, angle = 28 } = {}) {
+// ---------------------------------------------------------------- "coming soon": a model that does not exist yet
+// Drawn like a not-yet-built item on a plan: dashed edges, every face filled with thin diagonal lines, and the body
+// see-through so its hidden edges show faintly behind it. The lines are fixed to the machine (they turn with it).
+export const COMING = { fill: 0.7, dash: 0.2, gap: 0.13, period: 0.5, hidden: 0.22 };
+
+/** Shared settings of one machine's hatching: the stripes are laid out in the machine's own space. */
+export function hatchSpace() { return { uRootInv: { value: new THREE.Matrix4() }, uPeriod: { value: COMING.period } }; }
+
+/** Turns a paper fill material into a hatched one: thin diagonal lines in the ink colour that suits the paper
+ *  (dark lines on light paper, light lines on dark paper, so it works in dark mode too). */
+function hatchFill(mat, space) {
+  mat.customProgramCacheKey = () => 'hatch-fill';
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, space);
+    sh.vertexShader = 'uniform mat4 uRootInv;\nvarying vec3 vHP;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vHP = (uRootInv * modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'uniform float uPeriod;\nvarying vec3 vHP;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      float hs = (vHP.x + vHP.y + vHP.z) / uPeriod;
+      float hd = min(fract(hs), 1.0 - fract(hs));
+      float hw = fwidth(hs);
+      float hl = gl_FrontFacing ? 1.0 - smoothstep(0.03, 0.03 + hw * 1.2, hd) : 0.0;   // stripes on the faces you see only
+      float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+      vec3 hink = lum > 0.5 ? diffuseColor.rgb * 0.55 : mix(diffuseColor.rgb, vec3(1.0), 0.5);
+      diffuseColor.rgb = mix(diffuseColor.rgb, hink, hl * 0.6);
+      diffuseColor.a = mix(diffuseColor.a, min(1.0, diffuseColor.a * 1.5), hl);`);
+  };
+}
+
+/** Dashed ink for the edges of a coming-soon part, plus a faint copy that shows only where the edge is hidden. */
+function comingLines(edges, scale = 1, opacity = 1) {
+  const front = new THREE.LineDashedMaterial({ color: PENCIL.ink, dashSize: COMING.dash / scale, gapSize: COMING.gap / scale, transparent: true, opacity, fog: false, toneMapped: false });
+  const back = front.clone(); back.depthFunc = THREE.GreaterDepth; back.depthWrite = false;
+  const lines = new THREE.LineSegments(edges, front), hidden = new THREE.LineSegments(edges, back);
+  lines.computeLineDistances();
+  lines.renderOrder = 1; hidden.renderOrder = 2;
+  return { lines, hidden, front, back };
+}
+
+/** One drawn part: paper fill (hides the lines behind it, like an illustration) + ink edges that can be drawn on.
+ *  space (from hatchSpace) = coming soon: hatched see-through fill, dashed edges, faint hidden edges. */
+function drawn(geos, { hatched = false, repeat = [8, 3], fill = 0.94, angle = 28, space = null } = {}) {
+  if (space) { fill = COMING.fill; hatched = false; }
   const geo = geos.length === 1 ? geos[0] : mergeAll(geos);
   const fillMat = new THREE.MeshBasicMaterial({
     color: hatched ? 0xffffff : PENCIL.paper, transparent: true, opacity: fill,
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide, fog: false, toneMapped: false,
   });
   if (hatched) { fillMat.map = hatch().clone(); fillMat.map.needsUpdate = true; fillMat.map.repeat.set(...repeat); }
-  const lineMat = new THREE.LineBasicMaterial({ color: PENCIL.ink, transparent: true, opacity: 1, fog: false, toneMapped: false });
+  if (space) hatchFill(fillMat, space);
   const edges = new THREE.EdgesGeometry(geo, angle);
-  const mesh = new THREE.Mesh(geo, fillMat), lines = new THREE.LineSegments(edges, lineMat);
+  const mesh = new THREE.Mesh(geo, fillMat);
+  let lines, lineMat, hidden = null, hidMat = null;
+  if (space) ({ lines, hidden, front: lineMat, back: hidMat } = comingLines(edges));
+  else { lineMat = new THREE.LineBasicMaterial({ color: PENCIL.ink, transparent: true, opacity: 1, fog: false, toneMapped: false }); lines = new THREE.LineSegments(edges, lineMat); }
   // silhouette: the back faces pushed out a little along their normals, in ink (edges alone miss the outline of round parts)
   const outMat = new THREE.MeshBasicMaterial({ color: PENCIL.ink, side: THREE.BackSide, transparent: true, opacity: 0, fog: false, toneMapped: false, depthWrite: false });
   outMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normal * 0.022;'); };
   const outline = new THREE.Mesh(geo, outMat);
   const g = new THREE.Group(); g.add(outline, mesh, lines);
+  if (hidden) g.add(hidden);
   const total = edges.attributes.position.count;
   return {
     g, fillMat, lineMat, outMat, total, fillBase: fill,
-    draw(u) { const n = Math.floor((total * Math.max(0, Math.min(1, u))) / 2) * 2; edges.setDrawRange(0, n); lines.visible = n > 0; },
-    sync() { outMat.opacity = lineMat.opacity * Math.min(1, fillMat.opacity / fill); outline.visible = outMat.opacity > 0.01; },
-    dispose() { geo.dispose(); edges.dispose(); fillMat.map?.dispose(); fillMat.dispose(); lineMat.dispose(); outMat.dispose(); },
+    draw(u) { const n = Math.floor((total * Math.max(0, Math.min(1, u))) / 2) * 2; edges.setDrawRange(0, n); lines.visible = n > 0; if (hidden) hidden.visible = n > 0; },
+    sync() {
+      // coming soon: no solid outline (dashed lines only); hidden edges follow the visible ones, faintly
+      outMat.opacity = (hidMat ? 0 : 1) * lineMat.opacity * Math.min(1, fillMat.opacity / fill); outline.visible = outMat.opacity > 0.01;
+      if (hidMat) hidMat.opacity = lineMat.opacity * COMING.hidden;
+    },
+    dispose() { geo.dispose(); edges.dispose(); fillMat.map?.dispose(); fillMat.dispose(); lineMat.dispose(); hidMat?.dispose(); outMat.dispose(); },
   };
 }
 
@@ -259,10 +307,11 @@ const boxG = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).tr
 const cylG = (rt, rb, h, x = 0, y = 0, z = 0, seg = 40, open = false) => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open).translate(x, y + h / 2, z);
 const cylXG = (r, len, x, y, z, seg = 40) => new THREE.CylinderGeometry(r, r, len, seg).rotateZ(Math.PI / 2).translate(x, y, z);
 
-export function transformerExhibit() {
+export function transformerExhibit({ coming = true } = {}) {
   const group = new THREE.Group();
   const parts = [];
-  const part = (name, geos, opts, layer) => { const p = drawn(geos, opts); p.name = name; p.layer = layer; parts.push(p); return p; };
+  const space = coming ? hatchSpace() : null;
+  const part = (name, geos, opts, layer) => { const p = drawn(geos, { ...opts, space }); p.name = name; p.layer = layer; parts.push(p); return p; };
 
   // ---- outside (the shell): base, tank, lid, radiators, conservator, bushings
   const base = part('base', [boxG(6.6, 0.28, 4.4)], {}, 'base');
@@ -320,6 +369,7 @@ export function transformerExhibit() {
     enter() { drawT = 0; },
     update(t, dt) {
       drawT += dt;
+      if (space) space.uRootInv.value.copy(group.matrixWorld).invert();
       // draw on: each shell part takes 0.5 s, starting 0.16 s after the previous one; fill fades in behind the lines
       order.forEach((p, i) => {
         const u = (drawT - 0.15 - i * 0.16) / 0.5;
@@ -355,8 +405,10 @@ export function transformerExhibit() {
 // ---------------------------------------------------------------- any machine, from its plant shape (placeholders)
 /** Draws any machine shape from equipment.js in pencil on the turntable. Moving parts keep moving (a pumpjack runs its
  *  stroke, fans turn). "Take it apart" spreads the machine's parts outwards and upwards like an exploded drawing.
- *  half = true: model in development (clay-tinted paper, still no colour). */
+ *  half = true: model in development (clay-tinted paper, still no colour); otherwise coming soon (dashed, hatched, see-through). */
 export function pencilExhibit(build, params = {}, { half = false, plantScale = 1 } = {}) {
+  const space = half ? null : hatchSpace();
+  const FILL = space ? COMING.fill : 0.94;
   const group = new THREE.Group();
   const obj = build(params);
   obj.updateMatrixWorld(true);
@@ -383,10 +435,15 @@ export function pencilExhibit(build, params = {}, { half = false, plantScale = 1
   for (let b = 0; b < BANDS; b++) {
     const fillMat = new THREE.MeshBasicMaterial({ color: half ? 0xe7e3dc : PENCIL.paper, transparent: true, opacity: 0, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, fog: false, toneMapped: false });
-    const lineMat = new THREE.LineBasicMaterial({ color: PENCIL.ink, transparent: true, opacity: 0, fog: false, toneMapped: false });
+    if (space) hatchFill(fillMat, space);
+    const lineMat = space
+      ? new THREE.LineDashedMaterial({ color: PENCIL.ink, dashSize: COMING.dash / s, gapSize: COMING.gap / s, transparent: true, opacity: 0, fog: false, toneMapped: false })
+      : new THREE.LineBasicMaterial({ color: PENCIL.ink, transparent: true, opacity: 0, fog: false, toneMapped: false });
+    const hidMat = space ? lineMat.clone() : null;
+    if (hidMat) { hidMat.depthFunc = THREE.GreaterDepth; hidMat.depthWrite = false; }
     const outMat = new THREE.MeshBasicMaterial({ color: PENCIL.ink, side: THREE.BackSide, transparent: true, opacity: 0, fog: false, toneMapped: false, depthWrite: false });
     outMat.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normal * ${outWidth.toFixed(4)};`); };
-    bands.push({ fillMat, lineMat, outMat, edges: [] });
+    bands.push({ fillMat, lineMat, hidMat, outMat, edges: [] });
   }
   const wp = new THREE.Vector3();
   const disposables = [];
@@ -399,6 +456,10 @@ export function pencilExhibit(build, params = {}, { half = false, plantScale = 1
     const lines = new THREE.LineSegments(edges, band.lineMat);
     const outline = new THREE.Mesh(o.geometry, band.outMat);
     o.add(lines, outline);
+    if (band.hidMat) {
+      lines.computeLineDistances(); lines.renderOrder = 1;
+      const hidden = new THREE.LineSegments(edges, band.hidMat); hidden.renderOrder = 2; o.add(hidden);
+    }
     band.edges.push(edges);
     disposables.push(edges, o.geometry);
   }
@@ -429,13 +490,15 @@ export function pencilExhibit(build, params = {}, { half = false, plantScale = 1
     enter() { drawT = 0; },
     update(t, dt) {
       drawT += dt;
+      if (space) space.uRootInv.value.copy(group.matrixWorld).invert();
       bands.forEach((b, i) => {
         const u = Math.max(0, Math.min(1, (drawT - 0.1 - i * 0.14) / 0.5));
         for (const ed of b.edges) { const n = Math.floor((ed.attributes.position.count * u) / 2) * 2; ed.setDrawRange(0, n); }
         const f = Math.max(0, Math.min(1, (drawT - 0.35 - i * 0.14) / 0.5));
         b.lineMat.opacity = u > 0 ? 1 : 0;
-        b.fillMat.opacity = 0.94 * f;
-        b.outMat.opacity = f;
+        b.fillMat.opacity = FILL * f;
+        b.outMat.opacity = space ? 0 : f;                     // coming soon: dashed lines only, no solid outline
+        if (b.hidMat) b.hidMat.opacity = COMING.hidden * f;
       });
       const k = e <= 0 ? 0 : e >= 1 ? 1 : e * e * (3 - 2 * e);
       for (const p of spread) p.o.position.copy(p.base).addScaledVector(p.off, k);
@@ -443,7 +506,7 @@ export function pencilExhibit(build, params = {}, { half = false, plantScale = 1
     },
     dispose() {
       disposables.forEach((g) => g.dispose());
-      bands.forEach((b) => { b.fillMat.dispose(); b.lineMat.dispose(); b.outMat.dispose(); });
+      bands.forEach((b) => { b.fillMat.dispose(); b.lineMat.dispose(); b.hidMat?.dispose(); b.outMat.dispose(); });
     },
   };
 }

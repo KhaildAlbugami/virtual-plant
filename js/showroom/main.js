@@ -118,7 +118,7 @@ function build(slot, dev = slot.dev || deviceFor(slot.kind)) {
   slot.ex = fill(slot, dev);
   const t = TYPES[slot.kind];
   if (slot.tpl.kind === 'airCompressor') slot.item = compressorExhibit(data.blades.find((b) => b.machine === slot.ex.id) || data.blades[0]);
-  else if (slot.tpl.kind === 'powerTransformer') slot.item = transformerExhibit();
+  else if (slot.tpl.kind === 'powerTransformer') slot.item = transformerExhibit({ coming: statusOf(slot.kind) === 'coming' });
   else {
     const params = { ...(t.params || {}), ...(dev?.def?.params && slot.kind !== 'overheadLine' ? dev.def.params : {}), ...(cfg.showParams?.[slot.kind] || {}) };
     slot.item = pencilExhibit(BUILDERS[t.builder] || BUILDERS.placeholder, params,
