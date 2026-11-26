@@ -73,3 +73,4 @@ a live virtual copy of a real plant where each machine shows its real readings a
   (1b) own plant and dashboard modes with zoom transitions (done 2026-11-24); (2) dial at the intake + pressure rail on the machine, real model answer, instruments (loss gauge, exit-angle arrow,
   exit-Mach bar, shock marker); (3) story engine (keyboard scenes, presenter notes); (4) more placeholders;
   (5) plant <-> showroom flight; (6) new dashboard (fleet what-if, operating map, day scenario); (7) offline copy, sound, dark studio.
+- Saved versions: **showroom v1** = git tag `showroom-v1` (2026-11-26): studio with all 36 machine kinds, own plant and dashboard modes.
