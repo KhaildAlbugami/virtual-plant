@@ -75,4 +75,4 @@ a live virtual copy of a real plant where each machine shows its real readings a
   (5) plant <-> showroom flight; (6) new dashboard (fleet what-if, operating map, day scenario); (7) offline copy, sound, dark studio.
 - Step (2) started 2026-11-26 as a preview: 'Try it' on the compressor (dial at the intake, pressure rail at the outlet, instrument card with real performance-model answers). Still to do: the coloured airflow from the 3D map model inside the machine. Accent colour is now green.
 - Settings menu (gear) added 2026-11-26: Style rounded / boxy (square, flat fields, mono capitals, after the user's reference) and Colour light / dark, any mix (keys S and D).
-- Saved versions: **showroom v1** = git tag `showroom-v1` (2026-11-26): studio with all 36 machine kinds, own plant and dashboard modes.
+- Saved versions: **showroom v1** = git tag `showroom-v1` (2026-11-26): studio with all 36 machine kinds, own plant and dashboard modes. **showroom v2** = git tag `showroom-v2` (2026-11-26): adds Try it preview on the compressor, green accent, settings menu (rounded/boxy, light/dark).
