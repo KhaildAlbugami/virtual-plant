@@ -73,4 +73,5 @@ a live virtual copy of a real plant where each machine shows its real readings a
   (1b) own plant and dashboard modes with zoom transitions (done 2026-11-24); (2) dial at the intake + pressure rail on the machine, real model answer, instruments (loss gauge, exit-angle arrow,
   exit-Mach bar, shock marker); (3) story engine (keyboard scenes, presenter notes); (4) more placeholders;
   (5) plant <-> showroom flight; (6) new dashboard (fleet what-if, operating map, day scenario); (7) offline copy, sound, dark studio.
+- Step (2) started 2026-11-26 as a preview: 'Try it' on the compressor (dial at the intake, pressure rail at the outlet, instrument card with real performance-model answers). Still to do: the coloured airflow from the 3D map model inside the machine. Accent colour is now green.
 - Saved versions: **showroom v1** = git tag `showroom-v1` (2026-11-26): studio with all 36 machine kinds, own plant and dashboard modes.
