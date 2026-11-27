@@ -80,7 +80,8 @@ stage.scene.add(plant.root);
 plant.setFocus(new THREE.Vector3()); plant.setGrow(0);
 plant.markLive(plant.devices.filter((d) => statusOf(d.kind) === 'live'));
 const metrics = await fetch('models/compressor/ai_metrics.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-const dash = createDashboard({ el: $('#dash'), cfg, site: SITE, data, devices: plant.devices, metrics, onOpen: (kind) => openKind(kind) });
+const business = await fetch('config/business.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const dash = createDashboard({ el: $('#dash'), cfg, site: SITE, data, devices: plant.devices, metrics, business, onOpen: (kind) => openKind(kind) });
 
 // exhibits: one slot per KIND of machine (the whole portfolio). The compressor and the transformer have their own
 // exhibits (config "exhibits"); every other kind is drawn in pencil from its plant shape, with its plan from "signatures".

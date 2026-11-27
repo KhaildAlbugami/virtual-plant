@@ -3,6 +3,7 @@
 // Nothing here is a sensor reading, and placeholders show only the question their future model will answer.
 
 import { aiBoardHTML, wireAIBoard } from './aiboard.js';
+import { compareHTML, wireCompare, costHTML, wireCost } from './business.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -15,7 +16,7 @@ function colour(t) {
 }
 const LOSS_MAX = 0.12;                                   // gauge scale: 0-12 % energy lost
 
-export function createDashboard({ el, cfg, site, data, devices, metrics = null, onOpen = () => {} }) {
+export function createDashboard({ el, cfg, site, data, devices, metrics = null, business = null, onOpen = () => {} }) {
   const comps = devices
     .filter((d) => data.blades.some((b) => b.machine === d.id))
     .map((d) => ({ d, b: data.blades.find((b) => b.machine === d.id), shown: { loss: 0, mach: 0, angle: 0, shock: 0 } }));
@@ -34,11 +35,13 @@ export function createDashboard({ el, cfg, site, data, devices, metrics = null, 
         <div class="seg-pick view-pick" id="viewPick" role="group" aria-label="Dashboard view">
           <button data-view="machines" aria-pressed="true">The machines</button>
           ${metrics ? '<button data-view="ai" aria-pressed="false">The AI</button>' : ''}
+          ${business ? '<button data-view="compare" aria-pressed="false">Competitors</button><button data-view="cost" aria-pressed="false">Cost</button>' : ''}
         </div>
         <p class="honest" id="dashHonest"><i></i>Every coloured number on this page is a model answer. Nothing here is a sensor reading.</p>
       </div>
     </header>
     ${metrics ? `<div class="grid ai-grid" id="aiGrid" hidden>${aiBoardHTML(metrics)}</div>` : ''}
+    ${business ? `<div class="grid biz-grid" id="cmpGrid" hidden>${compareHTML(business)}</div><div class="grid biz-grid cost-grid" id="costGrid" hidden>${costHTML(business)}</div>` : ''}
     <div class="grid" id="machGrid">
       <article class="banner rise" style="--i:1">
         <span class="chip live"><i></i>Answered by the compressor model</span>
@@ -219,25 +222,28 @@ export function createDashboard({ el, cfg, site, data, devices, metrics = null, 
   const VIEWS = {
     machines: { title: 'What the models can tell you now', honest: 'Every coloured number on this page is a model answer. Nothing here is a sensor reading.' },
     ai: { title: 'How the AI was built and tested', honest: 'Real numbers from training and testing the compressor model. Test = blades it never saw, checked once.' },
+    compare: { title: 'How we compare', honest: 'Competitor names and numbers are placeholders until real figures are collected. Our own numbers are tested.' },
+    cost: { title: 'What it could save', honest: 'An estimate from the numbers you enter. Prices and hours are placeholders until we have the company’s own figures.' },
   };
+  const GRIDS = { machines: '#machGrid', ai: '#aiGrid', compare: '#cmpGrid', cost: '#costGrid' };
   let view = 'machines';
   function setView(v) {
     if (v === view || !VIEWS[v]) return;
     view = v;
-    $('#machGrid', el).hidden = v !== 'machines';
-    const ai = $('#aiGrid', el); if (ai) ai.hidden = v !== 'ai';
+    for (const [k, sel] of Object.entries(GRIDS)) { const g = $(sel, el); if (g) g.hidden = k !== v; }
     $('#dashTitle', el).textContent = VIEWS[v].title;
     $('#dashHonest', el).innerHTML = `<i></i>${esc(VIEWS[v].honest)}`;
     el.querySelectorAll('#viewPick button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === v));
     el.scrollTop = 0;
     // cards come in one after another, like the first opening
-    const shown = v === 'ai' ? ai : $('#machGrid', el);
+    const shown = $(GRIDS[v], el);
     [...shown.children].forEach((c, i) => c.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }],
       { duration: 480, delay: 40 * i, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }));
     if (v === 'machines') requestAnimationFrame(drawMap);
   }
   el.querySelectorAll('#viewPick button').forEach((b) => (b.onclick = () => setView(b.dataset.view)));
   wireAIBoard(el);
+  if (business) { wireCompare(el); wireCost(el, business); }
 
   // loss across the arrival angle (-6..+6 degrees from the blade's design angle) at the current pressure: real answers
   function drawCurve(c, t) {

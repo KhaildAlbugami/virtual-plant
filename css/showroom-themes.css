@@ -219,3 +219,11 @@ body.boxy :is(.facts3 b, .hrows li b, .pairs s, .pairs b, .ai-data .big b) { fon
 body.boxy .steps li i { width: 1.6rem; height: 1.6rem; }
 body.dark .hist .hb.hot i { background: #f2b33d; }
 body.dark .hist .hb:hover i { background: #21918c; }
+
+/* competitors and cost in the other looks */
+body.dark .w-eng { background: #4a4a4a; }
+body.dark .cmp td:nth-child(2) { background: rgba(33, 145, 140, 0.12); }
+body.boxy :is(.players li span, .cmp thead th, .cmp td small, .cmp td small.tested, .legend-row, .legend-row .lg, .keyl, .way > span) {
+  font: var(--label); text-transform: uppercase; letter-spacing: 0.13em;
+}
+body.boxy :is(.cmp .tv, .way b) { font-family: var(--mono); font-weight: 400; }
