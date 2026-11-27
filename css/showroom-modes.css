@@ -430,3 +430,67 @@ i.real { display: inline-block; width: 0.45rem; height: 0.45rem; border-radius: 
   .way { grid-template-columns: 1fr 4.5rem; } .way .wbar { grid-column: 1 / -1; grid-row: 2; }
 }
 .cmp td small.tested { color: #21918c; font-size: 0.6rem; margin-top: 0.15rem; }
+
+/* ================================================================ search (Ctrl+K) and the machine list (L) */
+.sdot { display: inline-block; flex: none; width: 0.7rem; height: 0.7rem; border-radius: 50%; }
+.sdot.st-live { background: var(--spectrum); }
+.sdot.st-dev { background: linear-gradient(90deg, #21918c 0 50%, transparent 50%), var(--paper) var(--hatch); box-shadow: inset 0 0 0 1px var(--pencil); }
+.sdot.st-coming { background: var(--paper) var(--hatch); box-shadow: inset 0 0 0 1px var(--pencil); }
+.sdot.st-none { background: var(--field); }
+
+.find { position: fixed; inset: 0; z-index: 9; background: rgba(20, 24, 30, 0.28); display: flex; justify-content: center; align-items: flex-start; padding-top: 13vh; }
+.find-c { width: min(40rem, calc(100vw - 24px)); background: var(--card); border: 1px solid var(--line); border-radius: 1.2rem; box-shadow: 0 30px 80px -30px rgba(15, 20, 30, 0.55); overflow: hidden; }
+.find.in .find-c { animation: findIn .22s var(--out); }
+@keyframes findIn { from { opacity: 0; transform: translateY(-8px) scale(0.985); } }
+.find-in { display: flex; align-items: center; gap: 0.7rem; padding: 0.95rem 1.1rem; border-bottom: 1px solid var(--line); }
+.find-in svg { width: 1.15rem; height: 1.15rem; color: var(--ink-3); flex: none; }
+.find-in input { flex: 1; border: 0; outline: 0; background: none; font: inherit; font-size: 1.05rem; color: var(--ink); min-width: 0; }
+.find-in input::placeholder { color: var(--ink-3); }
+.find-list { max-height: min(54vh, 30rem); overflow-y: auto; padding: 0.4rem; }
+.find-list h5 { margin: 0.7rem 0.7rem 0.3rem; font-size: 0.68rem; font-weight: 500; color: var(--ink-3); }
+.find-row { display: flex; align-items: center; gap: 0.8rem; width: 100%; text-align: left; border: 0; background: none; padding: 0.6rem 0.7rem; border-radius: 0.7rem; cursor: pointer; color: var(--ink); }
+.find-row.on { background: var(--field); }
+.find-row span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.find-row b { font-weight: 500; font-size: 0.9rem; }
+.find-row small { font-size: 0.72rem; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.find-row em { font-style: normal; font-size: 0.7rem; color: var(--ink-3); white-space: nowrap; }
+.find-none { padding: 1.2rem; color: var(--ink-3); font-size: 0.85rem; margin: 0; }
+.find-foot { display: flex; gap: 1.2rem; padding: 0.65rem 1.1rem; border-top: 1px solid var(--line); font-size: 0.7rem; color: var(--ink-3); flex-wrap: wrap; }
+.find-foot kbd { margin: 0 0.15rem 0 0; }
+
+.tbl { position: fixed; inset: 0; z-index: 4; overflow: auto; padding: 5.4rem var(--pad) 2.4rem; background: rgba(228, 231, 234, 0.96); }
+.tbl.in .tbl-c { animation: findIn .3s var(--out); }
+body.listing .top::before { opacity: 1; }
+body.listing :is(.title, .card-col, .bottom, .inst, #pins, #tryTags) { opacity: 0 !important; pointer-events: none !important; }
+body.listing #btnList { background: var(--ink); color: var(--card); }
+.tbl-c { max-width: 110rem; margin: 0 auto; }
+.tbl-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 1.2rem; }
+.tbl-head h2 { font-weight: 300; font-size: clamp(2rem, 3vw, 4.2rem); letter-spacing: -0.03em; margin: 0.6rem 0 0; line-height: 1; }
+.tbl-bar { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; margin-bottom: 1rem; }
+.tbl-bar .seg-pick button { display: inline-flex; align-items: center; gap: 0.45rem; }
+.tbl-q { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 0 0.9rem; min-height: 40px; min-width: 16rem; }
+.tbl-q svg { width: 1rem; height: 1rem; color: var(--ink-3); }
+.tbl-q input { border: 0; outline: 0; background: none; font: inherit; font-size: 0.85rem; color: var(--ink); flex: 1; min-width: 0; }
+.tbl-card { padding: 0.4rem 1.2rem; overflow-x: auto; }
+table.mtable { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.mtable th { text-align: left; padding: 0.8rem 0.7rem; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.mtable th button { border: 0; background: none; padding: 0; font: inherit; font-size: 0.72rem; font-weight: 500; color: var(--ink-3); cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem; }
+.mtable th[aria-sort="ascending"] button i::after { content: '↑'; } .mtable th[aria-sort="descending"] button i::after { content: '↓'; }
+.mtable th[aria-sort="ascending"] button, .mtable th[aria-sort="descending"] button { color: var(--ink); }
+.mtable td { padding: 0.75rem 0.7rem; border-bottom: 1px solid var(--line); vertical-align: middle; color: var(--ink-2); }
+.mtable td b { color: var(--ink); font-weight: 500; }
+.mtable td small { display: block; font-size: 0.68rem; color: var(--ink-3); margin-top: 0.1rem; }
+.mtable td.qa { max-width: 26rem; line-height: 1.4; }
+.mtable td.num b { font-variant-numeric: tabular-nums; }
+.mtable td.num small { color: #21918c; }
+.mtable td .dim { color: var(--ink-3); }
+.mtable tbody tr { cursor: pointer; transition: background .15s; }
+.mtable tbody tr:hover, .mtable tbody tr:focus-visible { background: var(--field); outline: none; }
+.mtable td.go span { font-size: 0.72rem; color: var(--ink-3); white-space: nowrap; opacity: 0; transition: opacity .15s; }
+.mtable tbody tr:hover td.go span, .mtable tbody tr:focus-visible td.go span { opacity: 1; color: var(--ink); }
+.st-chip { display: inline-flex; align-items: center; gap: 0.45rem; white-space: nowrap; font-size: 0.74rem; padding: 0.28rem 0.6rem 0.28rem 0.45rem; border-radius: 999px; background: var(--field); color: var(--ink-2); }
+.st-chip.st-coming, .st-chip.st-dev { background: transparent; border: 1px dashed var(--pencil); color: var(--pencil); font-family: var(--mono); }
+.tbl-none { padding: 1.4rem 0.7rem; color: var(--ink-3); margin: 0; }
+.tbl-foot { font-size: 0.72rem; color: var(--ink-3); margin: 0.9rem 0 0; max-width: 60rem; line-height: 1.45; }
+@media (max-width: 1100px) { .tbl-q { margin-left: 0; min-width: 0; flex: 1; } .mtable td.qa { display: none; } .mtable th:nth-child(5) { display: none; } }
+.find[hidden], .tbl[hidden] { display: none; }

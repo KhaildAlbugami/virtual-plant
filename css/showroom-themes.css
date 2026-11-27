@@ -227,3 +227,15 @@ body.boxy :is(.players li span, .cmp thead th, .cmp td small, .cmp td small.test
   font: var(--label); text-transform: uppercase; letter-spacing: 0.13em;
 }
 body.boxy :is(.cmp .tv, .way b) { font-family: var(--mono); font-weight: 400; }
+
+/* search and machine list in the other looks */
+body.dark .tbl { background: rgba(29, 29, 29, 0.97); }
+body.dark .find { background: rgba(0, 0, 0, 0.5); }
+body.dark .tbl-q { background: var(--card); }
+body.dark.listing #btnList { background: var(--ink); color: #111; }
+body.boxy :is(.find-list h5, .find-row small, .find-row em, .find-foot, .mtable th button, .mtable td small, .st-chip, .tbl-foot, .tbl-bar .seg-pick button) {
+  font: var(--label); text-transform: uppercase; letter-spacing: 0.13em;
+}
+body.boxy :is(.find-row b, .mtable td b) { font-family: var(--mono); font-weight: 400; }
+body.boxy .tbl-q, body.boxy .find-c { border: 1px solid var(--line); }
+body.boxy .tbl-q { background: var(--field); border: 0; }

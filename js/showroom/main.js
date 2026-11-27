@@ -13,6 +13,7 @@ import { createPlant, BASE } from './plant.js';
 import { createDashboard } from './dashboard.js';
 import { loadBladeData } from '../bladeModel.js';
 import { themeObject } from './theme.js';
+import { createSearch, createTable } from './navigate.js';
 import { TYPES } from '../catalog.js';
 import { SITES } from '../sites.js';
 
@@ -803,6 +804,85 @@ function openKind(kind) {
   else setMode('showroom', slot.dev && slot.dev.kind === kind ? slot.dev : deviceFor(kind));
 }
 
+// ---------------------------------------------------------------- search and the machine list
+const STATUS_NAME = { live: 'Live model', dev: 'In development', coming: 'Coming' };
+const until = async () => { while (state.busy) await wait(80); };
+/** Every machine on every sample site (this site's come from the plant model, the others are described only). */
+const allDevices = (() => {
+  const list = plant.devices.map((d) => ({ dev: d, site: SITE.name, here: true, where: d.group.name }));
+  for (const s of Object.values(SITES)) {
+    if (s === SITE) continue;
+    for (const g of s.groups) for (const d of g.devices) {
+      if (!TYPES[d.type]) continue;
+      list.push({ dev: { id: d.id, kind: d.type, name: d.name || `${TYPES[d.type].name} ${d.id}`, type: TYPES[d.type], group: { name: `${s.name} · ${g.name}` }, local: null, rot: 0, elsewhere: s.name },
+        site: s.name, here: false, where: g.name });
+    }
+  }
+  return list;
+})();
+const questionOf = (kind) => slotForKind(kind)?.tpl.question || cfg.signatures[kind]?.question || '';
+/** Tested error of a machine's blade (only machines that carry one of the test blades). */
+function testedError(id) {
+  const b = data.blades.find((x) => x.machine === id);
+  return b ? metrics?.test.per_blade.find((x) => x.blade === b.blade)?.err ?? null : null;
+}
+/** Open one specific machine in the showroom, from anywhere. */
+async function showDevice(dev) {
+  const slot = slotForKind(dev.kind);
+  if (!slot) return;
+  await until();
+  if (state.mode !== 'showroom') return setMode('showroom', dev);
+  if (state.tryOn) await endTry(false);
+  const idx = slots.indexOf(slot);
+  if (idx !== state.i) { if (slot.dev !== dev) build(slot, dev); return goTo(idx); }
+  if (slot.dev === dev) return;
+  // the same kind is on stage with another machine: swap it on the turntable
+  state.busy = true;
+  hideCards();
+  if (state.openTarget) { state.openTarget = 0; await tween(0.6, (k) => (state.open = 1 - k)); }
+  build(slot, dev);
+  resetExhibit(slot);
+  slot.plinth.group.visible = true; slot.item.enter();
+  showShowroomCards();
+  state.busy = false;
+}
+async function showView(v) {
+  await until();
+  if (state.mode !== 'dashboard') await setMode('dashboard');
+  dash.setView(v);
+}
+const search = createSearch({
+  el: $('#finder'),
+  getItems: () => [
+    ...allDevices.map(({ dev, site, here, where }) => {
+      const st = statusOf(dev.kind), err = testedError(dev.id);
+      return { group: 'Machines', title: dev.id, sub: `${dev.type.name} · ${where}${here ? '' : ` · ${site}`}`, st,
+        hint: err != null ? `${err.toFixed(1)}% tested` : STATUS_NAME[st],
+        keys: `${dev.id} ${dev.name} ${dev.type.name} ${where} ${site}`.toLowerCase(), run: () => showDevice(dev) };
+    }),
+    ...kinds.map((k) => ({ group: 'Kinds of machine', title: k.name, sub: questionOf(k.key), st: k.st, hint: STATUS_NAME[k.st],
+      keys: `${k.name} ${k.key} ${STATUS_NAME[k.st]} ${questionOf(k.key)}`.toLowerCase(), run: async () => { await until(); openKind(k.key); } })),
+    ...[['machines', 'The machines', 'What the models say about the plant'], ['ai', 'The AI', 'How the model was built and tested'],
+      ['compare', 'Competitors', 'How we compare'], ['cost', 'Cost', 'What it could save']]
+      .map(([v, t, sub]) => ({ group: 'Dashboard', title: t, sub, keys: `dashboard ${t} ${sub} ${v}`.toLowerCase(), run: () => showView(v) })),
+    { group: 'Do', title: 'All machines in a list', sub: 'Sort and filter every machine', hint: 'L', keys: 'all machines list table', run: () => table.open() },
+    { group: 'Do', title: 'Try the air compressor', sub: 'Set the inputs on the machine', hint: 'T', keys: 'try compressor inputs dial pressure', run: async () => { await until(); openKind('airCompressor'); await wait(300); await until(); if (!state.tryOn) toggleTry(); } },
+    { group: 'Do', title: 'Go to the plant', hint: '1', keys: 'plant site map go', run: async () => { await until(); setMode('plant'); } },
+    { group: 'Do', title: 'Go to the showroom', hint: '2', keys: 'showroom turntable go', run: async () => { await until(); setMode('showroom'); } },
+    { group: 'Do', title: state.dark ? 'Light colours' : 'Dark colours', hint: 'D', keys: 'dark light mode colour color theme', run: toggleDark },
+    { group: 'Do', title: state.boxy ? 'Rounded style' : 'Boxy style', hint: 'S', keys: 'boxy rounded style square shape', run: toggleBoxy },
+  ],
+});
+const table = createTable({
+  el: $('#tbl'), siteName: SITE.name, onOpenChange: (o) => document.body.classList.toggle('listing', o),
+  getRows: () => allDevices.map(({ dev, site, here, where }) => ({
+    id: dev.id, name: dev.name, kind: dev.kind, kindName: dev.type.name, where, site, here,
+    st: statusOf(dev.kind), question: questionOf(dev.kind), err: testedError(dev.id), run: () => showDevice(dev),
+  })),
+});
+const openSearch = () => { showPopover(null); table.close(); search.open(); };
+const openTable = () => { showPopover(null); search.close(); table.open(); };
+
 // ---------------------------------------------------------------- input
 $('#btnNext').onclick = () => go(1);
 $('#btnPrev').onclick = () => go(-1);
@@ -811,6 +891,8 @@ const full = () => (document.fullscreenElement ? document.exitFullscreen() : doc
 $('#btnFull').onclick = full;
 $('#btnSettings').onclick = () => showPopover('#settings');
 $('#btnKeys').onclick = () => showPopover('#keys');
+$('#btnSearch').onclick = openSearch;
+$('#btnList').onclick = () => (table.isOpen ? table.close() : openTable());
 document.querySelectorAll('#settings [data-style]').forEach((b) => (b.onclick = () => setBoxy(b.dataset.style === 'boxy')));
 document.querySelectorAll('#settings [data-theme]').forEach((b) => (b.onclick = () => setDark(b.dataset.theme === 'dark')));
 // a click anywhere else closes the menus
@@ -818,6 +900,11 @@ addEventListener('pointerdown', (e) => { if (!e.target.closest('#settings, #keys
 addEventListener('keydown', (e) => {
   if (e.target.closest?.('input, textarea')) return;
   const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'k') { e.preventDefault(); search.isOpen ? search.close() : openSearch(); return; }
+  if (search.isOpen || table.isOpen) { if (k === 'escape') { search.close(); table.close(); } return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (k === '/') { e.preventDefault(); openSearch(); return; }
+  if (k === 'l') { openTable(); return; }
   if (state.tryOn && ['arrowright', 'arrowleft', 'arrowup', 'arrowdown'].includes(k)) {
     e.preventDefault();
     const b = tryBlade(), step = e.shiftKey ? 0.1 : 0.5;
@@ -938,4 +1025,4 @@ tween(2.4, (k) => {
 await wait(900);
 showShowroomCards(true);
 
-window.__showroom = { state, slots, cam, stage, plant, dash, go, goTo, openKind, toggleOpen, setMode, toggleTry, setDark, setBoxy };
+window.__showroom = { state, slots, cam, stage, plant, dash, go, goTo, openKind, toggleOpen, setMode, toggleTry, setDark, setBoxy, search, table, showDevice };
