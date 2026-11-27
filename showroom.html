@@ -25,6 +25,7 @@
   <div id="tryTags" aria-hidden="true"></div>
   <section class="tbl" id="tbl" hidden aria-label="All machines"></section>
   <div class="find" id="finder" hidden></div>
+  <aside class="ask" id="ask" hidden></aside>
   <section class="inst" id="inst" hidden aria-live="polite"></section>
 
   <header class="top">
@@ -35,6 +36,9 @@
       <button data-mode="dashboard">Dashboard<kbd>3</kbd></button>
     </nav>
     <div class="tools">
+      <button class="ask-btn" id="btnAsk" aria-label="Assistant (A)" title="Assistant  A">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></svg><span>Ask</span>
+      </button>
       <button class="icon" id="btnSearch" aria-label="Search (Ctrl+K)" title="Search  Ctrl+K">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       </button>
@@ -92,6 +96,7 @@
       <dt><kbd>Space</kbd></dt><dd>Stop / start the turntable</dd>
       <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search (also <kbd>/</kbd>)</dd>
       <dt><kbd>L</kbd></dt><dd>All machines in a list</dd>
+      <dt><kbd>A</kbd></dt><dd>Assistant (preview)</dd>
       <dt><kbd>S</kbd></dt><dd>Rounded / boxy style</dd>
       <dt><kbd>D</kbd></dt><dd>Light / dark colour</dd>
       <dt><kbd>F</kbd></dt><dd>Full screen</dd>

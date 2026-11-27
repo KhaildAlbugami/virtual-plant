@@ -14,6 +14,7 @@ import { createDashboard } from './dashboard.js';
 import { loadBladeData } from '../bladeModel.js';
 import { themeObject } from './theme.js';
 import { createSearch, createTable } from './navigate.js';
+import { createAssistant } from './assistant.js';
 import { TYPES } from '../catalog.js';
 import { SITES } from '../sites.js';
 
@@ -865,6 +866,7 @@ const search = createSearch({
     ...[['machines', 'The machines', 'What the models say about the plant'], ['ai', 'The AI', 'How the model was built and tested'],
       ['compare', 'Competitors', 'How we compare'], ['cost', 'Cost', 'What it could save']]
       .map(([v, t, sub]) => ({ group: 'Dashboard', title: t, sub, keys: `dashboard ${t} ${sub} ${v}`.toLowerCase(), run: () => showView(v) })),
+    { group: 'Do', title: 'Ask the assistant', sub: 'Preview, not connected yet', hint: 'A', keys: 'assistant ask chat question help ai', run: () => assistant.open() },
     { group: 'Do', title: 'All machines in a list', sub: 'Sort and filter every machine', hint: 'L', keys: 'all machines list table', run: () => table.open() },
     { group: 'Do', title: 'Try the air compressor', sub: 'Set the inputs on the machine', hint: 'T', keys: 'try compressor inputs dial pressure', run: async () => { await until(); openKind('airCompressor'); await wait(300); await until(); if (!state.tryOn) toggleTry(); } },
     { group: 'Do', title: 'Go to the plant', hint: '1', keys: 'plant site map go', run: async () => { await until(); setMode('plant'); } },
@@ -880,6 +882,43 @@ const table = createTable({
     st: statusOf(dev.kind), question: questionOf(dev.kind), err: testedError(dev.id), run: () => showDevice(dev),
   })),
 });
+// ---------------------------------------------------------------- the assistant (placeholder: scripted answers from real stored numbers)
+const pctx = (v) => `${(Math.max(0, v) * 100).toFixed(1)}%`;
+const siteComps = plant.devices.filter((d) => data.blades.some((b) => b.machine === d.id));
+const assistant = createAssistant({
+  el: $('#ask'),
+  onOpenChange: (o) => document.body.classList.toggle('asking', o),
+  suggestions: [
+    { q: 'Which compressor loses the least energy?', answer: () => {
+      const r = siteComps.map((d) => ({ d, p: usualAnswer(d) })).sort((a, b) => a.p.pressure_loss - b.p.pressure_loss);
+      return { html: `<p><b>${r[0].d.id}</b> loses the least: <b>${pctx(r[0].p.pressure_loss)}</b> of the energy at its usual settings.</p>
+        <ul>${r.map((x) => `<li>${esc(x.d.id)}<span>${pctx(x.p.pressure_loss)}</span></li>`).join('')}</ul>`,
+        source: 'Compressor performance model · each blade at its design angle and usual exit pressure' };
+    } },
+    { q: 'What if the air reaches C-101 2° steeper?', answer: () => {
+      const d = siteComps.find((x) => x.id === 'C-101') || siteComps[0], b = data.blades.find((x) => x.machine === d.id);
+      const now = data.performance(b, b.bladeInletAngle, b.simPressure), then = data.performance(b, b.bladeInletAngle - 2, b.simPressure);
+      const dl = (then.pressure_loss - now.pressure_loss) * 100;
+      return { html: `<p>Energy lost would go from <b>${pctx(now.pressure_loss)}</b> to <b>${pctx(then.pressure_loss)}</b> (${dl >= 0 ? '+' : '−'}${Math.abs(dl).toFixed(1)} points).</p>
+        <ul><li>Air leaves at<span>${now.outlet_flow_angle_deg.toFixed(1)}° → ${then.outlet_flow_angle_deg.toFixed(1)}°</span></li>
+        <li>Air speed leaving<span>${now.outlet_mach_number.toFixed(2)} → ${then.outlet_mach_number.toFixed(2)} × sound</span></li></ul>`,
+        source: `Compressor performance model · ${d.id}, blade ${b.blade}, ${(b.bladeInletAngle - 2).toFixed(1)}° inlet angle, ${(b.simPressure / 1000).toFixed(0)} kPa` };
+    } },
+    { q: 'How accurate is the compressor model?', answer: () => {
+      const t = metrics?.test;
+      if (!t) return { html: '<p>The test numbers are not loaded.</p>', source: '' };
+      return { html: `<p>On <b>${t.blades} blade designs it never saw</b>, its air-speed maps are typically within <b>${t.mach.whole.toFixed(1)}%</b> of the full simulation; the middle case is ${t.median.toFixed(1)}%.</p>
+        <p>It struggles when the shock sits far behind the blade (${t.patterns['shock far behind the blade'].err.toFixed(1)}%), a pattern that is rare in the data.</p>`,
+        source: `Final test of the 3D model · ${t.runs} runs, checked once` };
+    } },
+    { q: 'Which machines have no model yet?', answer: () => {
+      const dev = kinds.filter((k) => k.st === 'dev'), coming = kinds.filter((k) => k.st === 'coming'), live = kinds.filter((k) => k.st === 'live');
+      return { html: `<p><b>${coming.length}</b> of ${kinds.length} kinds of machine have no model yet, and <b>${dev.length}</b> is being built (${esc(dev.map((k) => k.name).join(', '))}).</p>
+        <p>Live today: ${esc(live.map((k) => k.name).join(' and '))}.</p>`, source: 'Platform catalogue' };
+    } },
+  ],
+});
+
 const openSearch = () => { showPopover(null); table.close(); search.open(); };
 const openTable = () => { showPopover(null); search.close(); table.open(); };
 
@@ -892,6 +931,7 @@ $('#btnFull').onclick = full;
 $('#btnSettings').onclick = () => showPopover('#settings');
 $('#btnKeys').onclick = () => showPopover('#keys');
 $('#btnSearch').onclick = openSearch;
+$('#btnAsk').onclick = () => { showPopover(null); assistant.toggle(); };
 $('#btnList').onclick = () => (table.isOpen ? table.close() : openTable());
 document.querySelectorAll('#settings [data-style]').forEach((b) => (b.onclick = () => setBoxy(b.dataset.style === 'boxy')));
 document.querySelectorAll('#settings [data-theme]').forEach((b) => (b.onclick = () => setDark(b.dataset.theme === 'dark')));
@@ -905,6 +945,8 @@ addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === '/') { e.preventDefault(); openSearch(); return; }
   if (k === 'l') { openTable(); return; }
+  if (k === 'a') { showPopover(null); assistant.toggle(); return; }
+  if (k === 'escape' && assistant.isOpen) { assistant.close(); return; }
   if (state.tryOn && ['arrowright', 'arrowleft', 'arrowup', 'arrowdown'].includes(k)) {
     e.preventDefault();
     const b = tryBlade(), step = e.shiftKey ? 0.1 : 0.5;
@@ -1025,4 +1067,4 @@ tween(2.4, (k) => {
 await wait(900);
 showShowroomCards(true);
 
-window.__showroom = { state, slots, cam, stage, plant, dash, go, goTo, openKind, toggleOpen, setMode, toggleTry, setDark, setBoxy, search, table, showDevice };
+window.__showroom = { state, slots, cam, stage, plant, dash, go, goTo, openKind, toggleOpen, setMode, toggleTry, setDark, setBoxy, search, table, showDevice, assistant };

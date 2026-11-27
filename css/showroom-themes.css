@@ -239,3 +239,16 @@ body.boxy :is(.find-list h5, .find-row small, .find-row em, .find-foot, .mtable 
 body.boxy :is(.find-row b, .mtable td b) { font-family: var(--mono); font-weight: 400; }
 body.boxy .tbl-q, body.boxy .find-c { border: 1px solid var(--line); }
 body.boxy .tbl-q { background: var(--field); border: 0; }
+
+/* assistant in the other looks */
+body.dark .ask-btn { background: var(--card); border-color: var(--line); color: var(--ink-2); }
+body.dark .ask-btn:hover { background: var(--field); color: var(--ink); }
+body.dark.asking .ask-btn { background: var(--ink); color: #111; }
+body.dark .msg.me .bub { color: #111; }
+body.dark .ask-c { box-shadow: 0 30px 80px -34px rgba(0, 0, 0, 0.8); }
+body.boxy .ask-c, body.boxy .ask-btn { box-shadow: none; }
+body.boxy .ask-btn { background: var(--card); }
+body.boxy .ask-in input { border: 0; }
+body.boxy :is(.ask-btn span, .ask-sug button, .msg .src, .ask-foot) { font: var(--label); text-transform: uppercase; letter-spacing: 0.13em; }
+body.boxy .ask-sug button { text-transform: none; letter-spacing: 0.02em; font-size: 0.68rem; }
+body.boxy .msg .bub li span { font-family: var(--mono); }
